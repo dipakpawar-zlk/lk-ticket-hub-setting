@@ -34,3 +34,11 @@
 - **SQLite instead of PostgreSQL:** simpler to start with, but weak on concurrent writes and row locking, and it isn't what we'd run in production. Rejected.
 - **Next.js:** adds server rendering we don't need for an internal tool. Rejected.
 - **shadcn/ui + Tailwind:** very flexible, but more assembly is required. Mantine is faster for a learner.
+
+## Implementation notes (Stage 3)
+
+These record tool versions picked up at setup. They don't change the decision above.
+
+- The current Vite template installs **React 19** (the table says React 18). We kept 19, the supported major version, and Mantine supports it.
+- The template uses **oxlint** for linting instead of eslint. oxlint is faster and needs almost no configuration, so we kept it. prettier still handles formatting.
+- Local and CI Node version: **26**.
