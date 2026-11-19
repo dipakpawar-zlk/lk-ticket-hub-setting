@@ -5,17 +5,48 @@ Internal **service-request** system for customer requests that come in by email 
 - **Phase 1 (manual):** a call-center agent raises a request, and a team leader reviews and resolves it. Every request is tracked and mirrored as a Task on the Lead in Zoho CRM.
 - **Phase 2 (agentic):** an AI agent resolves requests, and the team leader reviews what the agent did.
 
-> Status: **Stage 3 (Project setup) — next.** PRD v2 and the Stage 2 design were approved on 2026-11-19. No application code yet.
+> Status: **Stage 3 (Project setup) — in review.** The app skeleton runs end to end (no product features yet). PRD v2 and the design were approved on 2026-11-19.
 
-## Stack (planned)
+## Stack
 
-| Layer | Choice | Status |
-|---|---|---|
-| Frontend | React (Vite + TypeScript) | React confirmed; Vite + TS proposed |
-| Backend | FastAPI (Python) | Confirmed |
-| Database | PostgreSQL + SQLAlchemy + Alembic | Proposed (ADR in Stage 2) |
-| System of record | Zoho CRM (Leads, Tasks) | Confirmed |
-| Sign-in | Zoho OAuth (each user's own Zoho account) | Confirmed |
+| Layer | Choice |
+|---|---|
+| Frontend | React 19 + TypeScript (Vite), Mantine UI, TanStack Query, React Router |
+| Backend | FastAPI (Python 3.12, uv), SQLAlchemy 2 + Alembic |
+| Database | PostgreSQL 16 |
+| System of record | Zoho CRM (Leads, Tasks); `fake-zoho/` stands in locally |
+| Sign-in | Zoho OAuth (each user's own Zoho account) |
+| Quality | ruff, mypy, pytest · prettier, oxlint, tsc, vitest · pre-commit · GitHub Actions |
+
+## Run it locally
+
+**You need:** Docker Desktop (running), [uv](https://docs.astral.sh/uv/), Node 24+ and `make`.
+
+```bash
+cp .env.example .env      # local settings; safe defaults (fake Zoho)
+make install              # dependencies + git pre-commit hooks
+make up                   # start everything in Docker
+```
+
+Then open **http://localhost:5173**. The System status page should show Backend **OK** and Database **OK**.
+
+| What | Where |
+|---|---|
+| App | http://localhost:5173 |
+| API docs (try endpoints) | http://localhost:8000/api/docs |
+| Fake Zoho | http://localhost:8001/health |
+| PostgreSQL | `localhost:5432` (lk / lk / lk_ticket_hub) |
+
+Everyday commands (`make help` lists them all):
+
+| Command | Does |
+|---|---|
+| `make up` / `make down` | Start / stop the stack (database data is kept) |
+| `make logs` | Follow all container logs |
+| `make test` | All tests (backend, fake Zoho, frontend) |
+| `make lint` | Formatting, lint rules and type checks |
+| `make fmt` | Auto-format everything |
+| `make migrate` | Apply database migrations |
 
 ## How we build: SDLC / AI-DLC stages
 
@@ -35,6 +66,12 @@ Each stage ends at a **review gate**. We don't start the next stage until the cu
 ## Repository layout
 
 ```
+backend/               FastAPI API + worker (app/), Alembic migrations, tests
+frontend/              React app (src/features/...), tests next to components
+fake-zoho/             Local stand-in for Zoho (dev and CI only, never deployed)
+docker-compose.yml     The whole local stack
+Makefile               Everyday commands
+.github/workflows/     CI
 docs/
   00-discovery.md      Pre-PRD: problem, users, constraints, assumptions
   01-prd.md            Product requirements (Stage 1, approved)

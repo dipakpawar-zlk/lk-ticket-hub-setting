@@ -3,10 +3,25 @@
 Project rules for Claude Code. Read `README.md` for the stage roadmap and `docs/` for requirements.
 
 ## Where we are
-- Current stage: **Stage 3: Project setup** (PRD v2 and the design were approved on 2026-11-19; the ADRs are accepted).
+- Current stage: **Stage 3: Project setup** (PRD v2 and the design were approved on 2026-11-19; the ADRs are accepted). Branch `stage-3/setup`.
 - Stage 3 builds only the skeleton, tooling, fake Zoho and CI. Product features start in Stage 4, one slice at a time.
 - Follow the accepted ADRs in `docs/adr/`. Changing one means writing a new ADR, never silently diverging.
 - Move to the next stage only after the user explicitly approves the current gate.
+
+## Commands
+- Start / stop the stack: `make up` / `make down` (Docker Desktop must be running). App: http://localhost:5173, API docs: http://localhost:8000/api/docs.
+- All checks: `make lint` and `make test`. Auto-format: `make fmt`.
+- One backend test: `cd backend && uv run pytest tests/test_health.py::test_health_ok_when_database_reachable`
+- One frontend test file: `cd frontend && npx vitest run src/features/system/StatusPage.test.tsx`
+- Backend DB tests need PostgreSQL: `make test-backend` starts it and sets `RUN_DB_TESTS=1`.
+- New migration: `cd backend && uv run alembic revision --autogenerate -m "..."` (review the generated file before committing).
+- Python deps: `uv add <pkg>` (or `uv add --dev`) in `backend/` or `fake-zoho/`; JS deps: `npm install <pkg>` in `frontend/`. Commit lockfiles.
+
+## Code conventions
+- Backend: routes in `app/api/v1/<area>.py`, rules in `app/services/`, Zoho calls only through `app/zoho/`. Settings only via `app.config.get_settings()`.
+- Every status change goes through the lifecycle service (from slice S2); never update `requests.status` directly.
+- Frontend: one folder per feature in `src/features/<area>/` with its `api.ts`, components and `*.test.tsx`. Call the backend only through `src/api/client.ts`.
+- mypy runs in strict mode; fix types rather than adding `type: ignore`.
 
 ## Teaching mode
 - The owner is learning while building. After each step, explain briefly what was done and why, using plain terms first and jargon second.
