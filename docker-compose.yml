@@ -1,0 +1,96 @@
+# Local development environment: one command starts everything.
+#   make up      (or: docker compose up --build -d)
+#
+#   App (frontend)   http://localhost:5173
+#   API + docs       http://localhost:8000/api/docs
+#   Fake Zoho        http://localhost:8001/health
+#   PostgreSQL       localhost:5432  (user/password/db: lk / lk / lk_ticket_hub)
+#
+# Source folders are mounted into the containers, so code changes reload automatically.
+
+name: lk-ticket-hub
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql+psycopg://lk:lk@postgres:5432/lk_ticket_hub
+  ZOHO_ACCOUNTS_URL: http://fake-zoho:8001
+  ZOHO_API_URL: http://fake-zoho:8001
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: lk
+      POSTGRES_PASSWORD: lk # local development only
+      POSTGRES_DB: lk_ticket_hub
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lk -d lk_ticket_hub"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  fake-zoho:
+    build: ./fake-zoho
+    command: uvicorn main:app --host 0.0.0.0 --port 8001 --reload
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./fake-zoho:/app
+
+  backend:
+    build: ./backend
+    # Apply database migrations, then start the API with auto-reload.
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    env_file:
+      - path: .env
+        required: false
+    environment: *backend-env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      fake-zoho:
+        condition: service_started
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  worker:
+    build: ./backend
+    command: python -m app.worker
+    env_file:
+      - path: .env
+        required: false
+    environment: *backend-env
+    volumes:
+      - ./backend:/app
+    depends_on:
+      backend:
+        condition: service_healthy # migrations have run
+
+  frontend:
+    build: ./frontend
+    environment:
+      API_PROXY_TARGET: http://backend:8000
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules # keep the container's own node_modules
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
