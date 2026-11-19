@@ -16,8 +16,9 @@ node_modules/
 dist/
 
 # Local uploads / evidence (never commit customer files)
-uploads/
-storage/
+/uploads/
+/storage/
+/backend/var/
 
 # OS / editor
 .DS_Store
