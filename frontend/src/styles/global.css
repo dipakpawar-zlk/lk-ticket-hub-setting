@@ -1,0 +1,24 @@
+/*
+ * App-wide design colours, taken from the senior team members' pages.
+ *
+ * The values are estimates read from screenshots. If exact values become available,
+ * change them here, in one place, and every page follows.
+ * Later steps use the sidebar, teal, coral and gold colours; Step A only needs the page one.
+ */
+
+:root {
+  --lk-page-bg: #f4f2ed; /* warm off-white page background */
+  --lk-sidebar-bg: #181832; /* dark navy sidebar */
+  --lk-sidebar-active-bg: #2a2a4d; /* the active sidebar link */
+  --lk-ink: #1c2541; /* titles and labels */
+  --lk-navy: #1c2541; /* primary buttons */
+  --lk-navy-hover: #2b3760;
+  --lk-teal: #2f9e8f; /* section heading bars */
+  --lk-coral: #d9644a; /* required-field stars and warnings */
+  --lk-gold: #c9a24a; /* marker on the active sidebar link */
+}
+
+/* The page behind everything. Cards, inputs and menus stay white (Mantine's own colour). */
+body {
+  background-color: var(--lk-page-bg);
+}

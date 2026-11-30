@@ -1,0 +1,83 @@
+/* Small pieces the shared Settings UI does not have, copied from the reference's CSS. */
+
+/* Under each type's name in the list: the reference's inline font-size:12.5px. */
+.desc {
+  font-size: 12.5px;
+}
+
+/* The Name and Description boxes side by side (the reference's inline grid). */
+.details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+/* One form field of the request type: the reference's .field-row. */
+.fieldRow {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1.2fr) 90px 90px minmax(0, 1.6fr) 28px;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.fieldRow:last-child {
+  border-bottom: 0;
+}
+
+/* The grey type tag (text, file ...) sits at the left of its column. */
+.fieldRow > :nth-child(3) {
+  justify-self: start;
+}
+
+/* Lets the Lead field dropdown shrink, so a row cannot push the page wider than the screen at about 768px. */
+.fieldRow select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.grip {
+  color: var(--muted);
+  cursor: grab;
+}
+
+/* The space above the "+ Add field" and "+ Add fixed value" buttons. */
+.addRow {
+  margin-top: 12px;
+}
+
+/* The row of ticks in the green box: the reference's .checks. */
+.checks {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.checks span::before {
+  content: '✓ ';
+  color: var(--teal);
+  font-weight: 700;
+}
+
+/* Preview / Save draft / Publish: bottom right. */
+.actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 760px) {
+  .fieldRow {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  /* The drag handle and the remove button are hidden on phones. */
+  .fieldRow .grip,
+  .fieldRow .remove {
+    display: none;
+  }
+}

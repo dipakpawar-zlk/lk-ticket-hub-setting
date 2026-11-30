@@ -1,0 +1,433 @@
+/*
+ * Shared pieces for the Settings area, copied from the CSS of
+ * LK-Ticket-Hub-All-Screens-preview.html. They read the tokens (--navy, --line, ...) that
+ * referenceTheme.module.css defines on the Settings layout wrapper.
+ */
+
+/* Small helpers */
+.muted {
+  color: var(--muted);
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.link {
+  color: var(--blue);
+}
+
+/* Page head and section title */
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.sub {
+  font-size: 13px;
+  color: var(--grey);
+}
+
+.secTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--grey);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.secTitle::before {
+  content: '';
+  width: 3px;
+  height: 14px;
+  background: var(--cyan);
+  border-radius: 2px;
+}
+
+/* Cards */
+.card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.panel {
+  padding: 16px;
+}
+
+.panelCap {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+
+/* Buttons */
+.btn {
+  border: 1px solid #ced4da;
+  background: #fff;
+  color: var(--navy);
+  border-radius: 8px;
+  padding: 7px 14px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The reference uses .btn on links too, and links are blue there. */
+a.btn {
+  color: var(--blue);
+}
+
+.btn:hover {
+  background: var(--pale);
+}
+
+.btn.primary {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #fff;
+}
+
+.btn.primary:hover {
+  background: #2a4b75;
+}
+
+.btn.teal {
+  background: var(--teal);
+  border-color: var(--teal);
+  color: #fff;
+}
+
+.btn.danger {
+  color: var(--coral-ink);
+  border-color: #e9b8ad;
+}
+
+.btn.small {
+  padding: 4px 10px;
+  font-size: 12.5px;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.linkBtn {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--blue);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.linkBtn.danger {
+  color: var(--coral-ink);
+}
+
+/* Form controls */
+.control {
+  padding: 7px 10px;
+  border: 1px solid #ced4da;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--navy);
+  font: inherit;
+}
+
+.textarea {
+  width: 100%;
+  min-height: 70px;
+  resize: vertical;
+}
+
+.control:focus,
+.btn:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 1px;
+}
+
+.filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.filters label {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--grey);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.help {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Tabs */
+.tabs {
+  display: inline-flex;
+  gap: 4px;
+  background: var(--pale);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 3px;
+}
+
+.tab {
+  border: 0;
+  background: none;
+  border-radius: 7px;
+  padding: 6px 14px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--grey);
+}
+
+.tab.on {
+  background: #fff;
+  color: var(--navy);
+  box-shadow: 0 1px 2px rgba(30, 58, 95, 0.12);
+}
+
+/* Tables */
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th {
+  background: var(--pale);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-align: left;
+  padding: 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.table tr:last-child td {
+  border-bottom: 0;
+}
+
+.table tbody tr:hover td {
+  background: #f8fafa;
+}
+
+.table .num {
+  text-align: right;
+}
+
+/* Badges and chips */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.green {
+  background: var(--cyan-tint);
+  color: var(--teal-ink);
+}
+
+.amber {
+  background: var(--amber-tint);
+  color: #8a5a12;
+}
+
+.slate {
+  background: var(--slate-tint);
+  color: #4b5563;
+}
+
+.blue {
+  background: var(--blue-tint);
+  color: #2f5d8f;
+}
+
+.chip {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--pale);
+  border: 1px solid var(--line);
+}
+
+/* Callouts */
+.callout {
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13px;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.callout.warn {
+  background: var(--coral-tint);
+  color: #7a2e1f;
+}
+
+.callout.info {
+  background: var(--blue-tint);
+  color: #23476e;
+}
+
+.callout.ok {
+  background: var(--cyan-tint);
+  color: #155e55;
+}
+
+.callout b {
+  display: block;
+}
+
+/* Toggle (a static switch graphic, as in the reference) */
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.knob {
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--teal);
+  position: relative;
+  display: inline-block;
+}
+
+.knob::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.toggle.off .knob {
+  background: #c7cdd3;
+}
+
+.toggle.off .knob::after {
+  right: auto;
+  left: 2px;
+}
+
+/* Modal */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(23, 22, 31, 0.45);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  z-index: 10;
+}
+
+.modal {
+  background: #fff;
+  border-radius: 12px;
+  width: min(440px, 100%);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.modalTitle {
+  font-size: 15px;
+  margin: 0 0 4px;
+}
+
+.modalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Toast */
+.toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--navy);
+  color: #fff;
+  border-left: 4px solid var(--cyan);
+  padding: 10px 18px;
+  border-radius: 8px;
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.toast.show {
+  opacity: 1;
+}
+
+/* Phones */
+@media (max-width: 760px) {
+  .title {
+    font-size: 22px;
+  }
+}

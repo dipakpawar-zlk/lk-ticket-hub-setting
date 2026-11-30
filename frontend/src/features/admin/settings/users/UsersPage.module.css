@@ -1,0 +1,6 @@
+/* The red error line in the Invite modal: the reference's .pri-urgent with an inline font size. */
+.error {
+  color: var(--coral-ink);
+  font-weight: 700;
+  font-size: 13px;
+}

@@ -1,0 +1,29 @@
+/* The page frame. Copied from the reference's CSS (.shell, main and .wrap, lines 24, 51, 52 and 236). */
+
+.shell {
+  display: flex;
+  min-height: 100vh;
+}
+
+.main {
+  flex: 1;
+  padding: 24px 32px 48px;
+  min-width: 0;
+}
+
+.wrap {
+  max-width: 1200px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+@media (max-width: 760px) {
+  .shell {
+    flex-direction: column;
+  }
+
+  .main {
+    padding: 16px;
+  }
+}

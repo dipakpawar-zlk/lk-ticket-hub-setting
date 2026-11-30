@@ -1,0 +1,5 @@
+/* The green tick in the permission table: the reference's inline style, as a class. */
+.check {
+  color: var(--teal-ink);
+  font-weight: 700;
+}

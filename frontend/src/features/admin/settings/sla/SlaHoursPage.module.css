@@ -1,0 +1,54 @@
+/* Small layout pieces, copied from the inline styles of the reference's SLA & hours screen. */
+
+/* The white card: six rows, 18px apart, at most 640px wide. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 640px;
+}
+
+/* A row of controls next to each other, in normal weight (the label above them stays bold). */
+.inline {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 400;
+}
+
+/* "+ Add date" sits beside its date box and is not centred vertically. */
+.inlineTop {
+  display: flex;
+  gap: 8px;
+  font-weight: 400;
+}
+
+.number {
+  width: 80px;
+}
+
+.zone {
+  max-width: 280px;
+}
+
+/* The seven day checkboxes. */
+.days {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-weight: 400;
+}
+
+.day {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+/* The holiday tags. */
+.holidays {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-weight: 400;
+}

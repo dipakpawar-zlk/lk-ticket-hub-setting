@@ -1,0 +1,46 @@
+/*
+ * The senior team members' design tokens and base text, copied exactly from the :root and body
+ * rules of LK-Ticket-Hub-All-Screens-preview.html.
+ *
+ * This is a CSS module that the Settings layout applies to its own wrapper only (from Step 3),
+ * so the rest of the app, for example the System status page, is not affected.
+ * Everything inside the Settings area reads these variables, as the reference does.
+ */
+
+.root {
+  /* Colours: same names and values as the reference */
+  --page: #f5f4ef;
+  --sidebar: #17161f;
+  --sidebar-ink: #b6b3c2;
+  --sidebar-active: #2b2940;
+  --gold: #a8863c;
+  --navy: #1e3a5f;
+  --grey: #4a6670;
+  --muted: #6e858d;
+  --line: #c0d8dc;
+  --pale: #f4fafb;
+  --cyan: #3dbbaa;
+  --cyan-tint: #c8efe9;
+  --teal: #2e9e8f;
+  --teal-ink: #1f7a6e;
+  --blue: #4f7cac;
+  --blue-tint: #e3ecf6;
+  --coral: #e8715a;
+  --coral-ink: #b9452f;
+  --coral-tint: #fbe7e2;
+  --amber: #b7791f;
+  --amber-tint: #fbf0dc;
+  --slate-tint: #eceef1;
+
+  /* Fonts: from the reference's body and heading rules */
+  --font-body: Raleway, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-heading: Fraunces, Georgia, serif;
+
+  /* Base text and page colour: from the reference's body rule */
+  background: var(--page);
+  color: var(--navy);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: normal;
+  color-scheme: light;
+}

@@ -1,0 +1,208 @@
+/* The sidebar. Copied from the reference's CSS (nav.side and the .nav-* rules, lines 26 to 48). */
+
+.side {
+  width: 234px;
+  flex-shrink: 0;
+  background: var(--sidebar);
+  padding: 12px;
+}
+
+.brand {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 22px;
+  color: #fff;
+  padding: 14px 12px 0;
+}
+
+.brandSub {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sidebar-ink);
+  padding: 2px 12px 6px;
+}
+
+.navLink {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border-left: 3px solid transparent;
+  color: var(--sidebar-ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.navLink:hover {
+  color: #fff;
+}
+
+.navLink.active {
+  background: var(--sidebar-active);
+  color: #fff;
+  border-left-color: var(--gold);
+}
+
+.count {
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--coral);
+  color: #fff;
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+
+.navGroup {
+  margin-top: 4px;
+}
+
+/* In the reference this is a link. Here it is a button, so it also needs a button reset. */
+.navMain {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--sidebar-ink);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  font-size: 14.5px;
+  text-align: left;
+}
+
+.navMain:hover {
+  color: #fff;
+  background: #211f2d;
+}
+
+.navGroup.open > .navMain {
+  color: #fff;
+}
+
+.navIco {
+  width: 20px;
+  text-align: center;
+  opacity: 0.85;
+}
+
+.navLabel {
+  flex: 1;
+}
+
+.chev {
+  font-size: 11px;
+  opacity: 0.7;
+}
+
+.navSubs {
+  margin: 2px 0 8px 21px;
+  padding-left: 8px;
+  border-left: 1px solid #34313f;
+}
+
+.navSub {
+  font-size: 13px;
+  padding: 7px 12px;
+}
+
+.navSubrow {
+  display: none;
+}
+
+.me {
+  margin: 20px 12px 0;
+  padding-top: 14px;
+  border-top: 1px solid #2c2a38;
+  color: var(--sidebar-ink);
+  font-size: 12.5px;
+}
+
+.me b {
+  color: #fff;
+  display: block;
+  font-weight: 600;
+}
+
+.signOut {
+  color: var(--sidebar-ink);
+}
+
+/* Phones: the sidebar becomes a top bar (reference lines 222 to 235). */
+@media (max-width: 760px) {
+  .side {
+    width: auto;
+    padding: 8px 8px 10px;
+  }
+
+  .brand {
+    padding: 6px 8px 0;
+    font-size: 19px;
+  }
+
+  .brandSub {
+    padding: 0 8px 4px;
+  }
+
+  .navGroups {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    justify-content: space-between;
+  }
+
+  .navGroup {
+    margin: 0;
+  }
+
+  .navSubs,
+  .chev,
+  .me {
+    display: none;
+  }
+
+  .navMain {
+    white-space: nowrap;
+    padding: 7px 8px;
+    gap: 4px;
+    font-size: 13.5px;
+    border-bottom: 3px solid transparent;
+    border-radius: 8px 8px 0 0;
+  }
+
+  .navIco {
+    display: none;
+  }
+
+  .navGroup.open > .navMain {
+    border-bottom-color: var(--gold);
+    background: var(--sidebar-active);
+  }
+
+  .navSubrow {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-top: 8px;
+  }
+
+  .navSubrow .navLink {
+    white-space: nowrap;
+    padding: 5px 10px;
+    border-left: 0;
+    border-radius: 999px;
+    background: #211f2d;
+    font-size: 12.5px;
+  }
+
+  .navSubrow .navLink.active {
+    background: #fff;
+    color: var(--navy);
+  }
+}
