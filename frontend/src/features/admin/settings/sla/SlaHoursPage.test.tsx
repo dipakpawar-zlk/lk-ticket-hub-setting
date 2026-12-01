@@ -1,10 +1,11 @@
-import { render, screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from '../../../../App'
-import { mockApi, signedInAs } from '../../../../test/mockApi'
+import { apiError, mockApi, settingsData, signedInAs, type MockRequest } from '../../../../test/mockApi'
 import { renderWithProviders } from '../../../../test/render'
+import type { SettingsValues } from '../api'
 import { ToastProvider } from '../ui'
 import { SlaHoursPage } from './SlaHoursPage'
 
@@ -13,121 +14,206 @@ beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
 })
 
+/** A mock backend where PUT /admin/settings stores what it is sent and GET returns it. */
+function backend(role: 'admin' | 'team_lead' = 'admin') {
+  let current = settingsData()
+  const api = mockApi({
+    ...signedInAs(role),
+    'GET /admin/settings': () => ({ body: current }),
+    'PUT /admin/settings': (request: MockRequest) => {
+      current = {
+        ...current,
+        ...(request.body as SettingsValues),
+        is_default: false,
+        version: `v${Math.random()}`,
+      }
+      return { body: current }
+    },
+  })
+  return api
+}
+
 function renderPage() {
-  return render(
+  return renderWithProviders(
     <ToastProvider>
       <SlaHoursPage />
     </ToastProvider>,
   )
 }
 
-describe('SlaHoursPage', () => {
-  it('shows the title, the description and the six labels of the form', () => {
-    renderPage()
+const toast = () => screen.getByTestId('toast')
 
+describe('SlaHoursPage: loading', () => {
+  it('shows a loading message, then the saved values from the backend', async () => {
+    backend()
+    renderPage()
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+
+    expect(await screen.findByLabelText('SLA value')).toHaveValue(1)
     expect(screen.getByRole('heading', { level: 1, name: 'SLA & hours' })).toBeInTheDocument()
-    expect(
-      screen.getByText('When a request becomes overdue. Used by the Queue and Metrics.'),
-    ).toBeInTheDocument()
-    for (const label of ['SLA', 'Business days', 'Business hours', 'Time zone', 'Holidays']) {
-      expect(screen.getByText(label, { selector: 'label, div' })).toBeInTheDocument()
+    expect(screen.getByLabelText('SLA unit')).toHaveValue('business_days')
+    for (const name of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']) {
+      expect(screen.getByRole('checkbox', { name })).toBeChecked()
     }
-    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
+    for (const name of ['Sat', 'Sun']) expect(screen.getByRole('checkbox', { name })).not.toBeChecked()
+    expect(screen.getByLabelText('Start time')).toHaveValue('09:00')
+    expect(screen.getByLabelText('End time')).toHaveValue('18:00')
+    expect(screen.getByRole('combobox', { name: 'Time zone' })).toHaveValue('America/New_York')
+    expect(screen.getByText('25 Dec 2026')).toBeInTheDocument()
+    expect(screen.getByText('01 Jan 2027')).toBeInTheDocument()
   })
 
-  it('starts the SLA at 1 business day, with 1 as the lowest number', () => {
-    renderPage()
-
-    const sla = screen.getByRole('spinbutton')
-    expect(sla).toHaveValue(1)
-    expect(sla).toHaveAttribute('min', '1')
-    expect(screen.getByText('business day(s) from when the request is raised')).toBeInTheDocument()
-  })
-
-  it('ticks Monday to Friday as business days, and leaves Saturday and Sunday off', () => {
-    renderPage()
-
-    const boxes = screen.getAllByRole('checkbox')
-    expect(boxes.map((box) => box.parentElement?.textContent?.trim())).toEqual([
-      'Mon',
-      'Tue',
-      'Wed',
-      'Thu',
-      'Fri',
-      'Sat',
-      'Sun',
-    ])
-    expect(boxes.map((box) => (box as HTMLInputElement).checked)).toEqual([
-      true,
-      true,
-      true,
-      true,
-      true,
-      false,
-      false,
-    ])
-  })
-
-  it('starts the business hours at 09:00 to 18:00', () => {
-    const { container } = renderPage()
-
-    const times = container.querySelectorAll<HTMLInputElement>('input[type="time"]')
-    expect(Array.from(times).map((input) => input.value)).toEqual(['09:00', '18:00'])
-    expect(screen.getByText('Business hours').parentElement).toHaveTextContent('to')
-  })
-
-  it('offers three time zones, starts on America/New_York and explains what it is used for', () => {
-    renderPage()
-
-    const zone = screen.getByRole('combobox')
-    expect(
-      within(zone)
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual(['America/New_York', 'Asia/Manila', 'America/Chicago'])
-    expect(zone).toHaveValue('America/New_York')
-    expect(screen.getByText('Dates, weeks and due times use this time zone. [A] default')).toBeInTheDocument()
-  })
-
-  it('shows the two holidays and an empty date box with an Add date button', () => {
-    renderPage()
-
-    expect(screen.getByText('25 Dec 2026 ✕')).toBeInTheDocument()
-    expect(screen.getByText('01 Jan 2027 ✕')).toBeInTheDocument()
-    expect(screen.getByLabelText('Add holiday')).toHaveValue('')
-    expect(screen.getByRole('button', { name: '+ Add date' })).toBeInTheDocument()
-  })
-
-  it('does nothing when you click + Add date or a holiday ✕, as in the reference', async () => {
+  it('shows the backend message when loading fails, and "Try again" loads it again', async () => {
     const user = userEvent.setup()
+    const routes = {
+      'GET /admin/settings': apiError(500, 'internal_error', 'Something went wrong on our side.'),
+    }
+    mockApi(routes)
     renderPage()
-    const before = document.body.innerHTML
+    expect(await screen.findByText('Something went wrong on our side.')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: '+ Add date' }))
-    await user.click(screen.getByText('25 Dec 2026 ✕'))
+    Object.assign(routes, { 'GET /admin/settings': { body: settingsData() } })
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
 
-    expect(document.body.innerHTML).toBe(before)
-    expect(screen.getByRole('status')).toHaveTextContent('')
+    expect(await screen.findByLabelText('SLA value')).toBeInTheDocument()
   })
+})
 
-  it('lets you change the boxes without checking them, and Save shows its message', async () => {
+describe('SlaHoursPage: saving', () => {
+  it('asks first, then sends every value to the backend and says it was saved', async () => {
     const user = userEvent.setup()
+    const api = backend()
     renderPage()
-    const sla = screen.getByRole('spinbutton')
+    const value = await screen.findByLabelText('SLA value')
 
-    await user.clear(sla)
-    await user.type(sla, '3')
+    await user.clear(value)
+    await user.type(value, '3')
+    await user.selectOptions(screen.getByLabelText('SLA unit'), 'business_hours')
     await user.click(screen.getByRole('checkbox', { name: 'Sat' }))
-    await user.selectOptions(screen.getByRole('combobox'), 'Asia/Manila')
-
-    expect(sla).toHaveValue(3)
-    expect(screen.getByRole('checkbox', { name: 'Sat' })).toBeChecked()
-    expect(screen.getByRole('combobox')).toHaveValue('Asia/Manila')
-    expect(screen.getByRole('status')).toHaveTextContent('')
-
+    await user.click(screen.getByRole('checkbox', { name: 'Mon' }))
+    await user.clear(screen.getByLabelText('End time'))
+    await user.type(screen.getByLabelText('End time'), '17:30')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Time zone' }), 'Asia/Manila')
+    await user.type(screen.getByLabelText('Add holiday'), '2026-12-31')
+    await user.click(screen.getByRole('button', { name: '+ Add date' }))
+    await user.click(screen.getByRole('button', { name: 'Remove 25 Dec 2026' }))
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
-    expect(screen.getByRole('status')).toHaveTextContent('Not saved: saving SLA settings is not built yet.')
+    expect(screen.getByRole('dialog')).toHaveTextContent('Save SLA and business hours?')
+    expect(api.callsTo('PUT', '/admin/settings')).toHaveLength(0)
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent('Settings saved'))
+    expect(api.callsTo('PUT', '/admin/settings')[0].body).toEqual({
+      sla: { value: 3, unit: 'business_hours' },
+      business_hours: { days: ['tue', 'wed', 'thu', 'fri', 'sat'], start: '09:00', end: '17:30' },
+      timezone: 'Asia/Manila',
+      holidays: ['2026-12-31', '2027-01-01'],
+    })
+    // The form shows what the server stored.
+    expect(await screen.findByLabelText('SLA value')).toHaveValue(3)
+    expect(screen.queryByText('25 Dec 2026')).not.toBeInTheDocument()
+  })
+
+  it('does not send anything when the question is cancelled', async () => {
+    const user = userEvent.setup()
+    const api = backend()
+    renderPage()
+    await screen.findByLabelText('SLA value')
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(api.callsTo('PUT', '/admin/settings')).toHaveLength(0)
+  })
+
+  it.each([
+    ['0', 'The SLA must be a whole number, at least 1.'],
+    ['1.5', 'The SLA must be a whole number, at least 1.'],
+    ['61', 'The SLA can be at most 60 business days.'],
+  ])('refuses SLA value %s before calling the server', async (typed, message) => {
+    const user = userEvent.setup()
+    const api = backend()
+    renderPage()
+    const value = await screen.findByLabelText('SLA value')
+
+    await user.clear(value)
+    await user.type(value, typed)
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(screen.getByRole('alert')).toHaveTextContent(message)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(api.callsTo('PUT', '/admin/settings')).toHaveLength(0)
+  })
+
+  it('refuses no business days, and hours that end before they start', async () => {
+    const user = userEvent.setup()
+    const api = backend()
+    renderPage()
+    await screen.findByLabelText('SLA value')
+
+    for (const name of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']) {
+      await user.click(screen.getByRole('checkbox', { name }))
+    }
+    await user.clear(screen.getByLabelText('Start time'))
+    await user.type(screen.getByLabelText('Start time'), '19:00')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Pick at least one business day.')
+    expect(screen.getByRole('alert')).toHaveTextContent('Business hours must start before they end.')
+    expect(api.callsTo('PUT', '/admin/settings')).toHaveLength(0)
+  })
+
+  it('does not add the same holiday twice', async () => {
+    const user = userEvent.setup()
+    backend()
+    renderPage()
+    await screen.findByLabelText('SLA value')
+
+    await user.type(screen.getByLabelText('Add holiday'), '2026-12-25')
+    await user.click(screen.getByRole('button', { name: '+ Add date' }))
+
+    expect(screen.getAllByText('25 Dec 2026')).toHaveLength(1)
+  })
+
+  it('shows the backend message when saving fails, and keeps the typed values', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      ...signedInAs('admin'),
+      'PUT /admin/settings': apiError(400, 'validation_failed', 'Some values are not valid.'),
+    })
+    renderPage()
+    const value = await screen.findByLabelText('SLA value')
+
+    await user.clear(value)
+    await user.type(value, '5')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByText('Some values are not valid.')).toBeInTheDocument()
+    expect(screen.getByLabelText('SLA value')).toHaveValue(5)
+  })
+})
+
+describe('SlaHoursPage: who can edit', () => {
+  it('shows a Team Leader the values read-only, with no Save button', async () => {
+    backend('team_lead')
+    renderPage()
+
+    expect(await screen.findByText('Only a Main Admin can change these settings.')).toBeInTheDocument()
+    expect(screen.getByLabelText('SLA value')).toBeDisabled()
+    expect(screen.getByRole('checkbox', { name: 'Mon' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '+ Add date' })).not.toBeInTheDocument()
+  })
+
+  it('shows the Main Admin the editable form', async () => {
+    backend('admin')
+    renderPage()
+
+    expect(await screen.findByRole('button', { name: 'Save' })).toBeEnabled()
+    expect(screen.getByLabelText('SLA value')).toBeEnabled()
   })
 })
 
@@ -148,11 +234,12 @@ describe('SLA & hours inside the Settings layout', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'SLA & hours' })).toBeInTheDocument()
   })
 
-  it('shows an Agent an access message instead of the page', async () => {
-    mockApi(signedInAs('agent'))
+  it('shows an Agent an access message instead of the page, and never asks for the settings', async () => {
+    const api = mockApi(signedInAs('agent'))
     renderWithProviders(<App />, { route: '/admin/settings/sla-hours' })
 
     expect(await screen.findByText('You don’t have access to this page')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('SLA value')).not.toBeInTheDocument()
+    expect(api.callsTo('GET', '/admin/settings')).toHaveLength(0)
   })
 })

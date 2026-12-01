@@ -134,11 +134,12 @@ Indexes: (status, priority, created_at) for the queue; (lead_zoho_id, request_ty
 
 ### Settings and caches
 
-**`settings`**: key (PK), value jsonb, updated_by, updated_at. Keys:
-- `sla` (hours, defaults to 1 business day)
-- `business_hours` (days, start and end time)
-- `timezone`
-- `holidays` (list of dates)
+**`settings`**: key (PK), value jsonb, updated_by, updated_at. One row per key (the Settings slice 3 shapes, validated in `app/schemas/sla.py`):
+- `sla`: `{ "value": 1, "unit": "business_days" | "business_hours" }`. Defaults to 1 business day. Limits: 1 to 60 business days, or 1 to 720 business hours.
+- `business_hours`: `{ "days": ["mon", ...], "start": "09:00", "end": "18:00" }`. At least one day, and start before end.
+- `timezone`: an IANA name such as `America/New_York` [A].
+- `holidays`: a list of ISO dates, at most 100, no duplicates.
+Until an admin saves, the defaults in `app/services/sla_settings.py` are used.
 
 **`zoho_field_cache`**: module (PK), payload jsonb, fetched_at. Cached Lead field metadata for the admin builder.
 

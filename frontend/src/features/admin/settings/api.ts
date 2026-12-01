@@ -55,6 +55,23 @@ export type RoleInfo = {
 export type PermissionInfo = { code: string; description: string; allowed_roles: Role[] }
 export type RolesOverview = { roles: RoleInfo[]; permissions: PermissionInfo[] }
 
+export type Day = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
+export type SlaUnit = 'business_days' | 'business_hours'
+
+/** What is saved for SLA and business hours (backend/app/schemas/sla.py). */
+export type SettingsValues = {
+  sla: { value: number; unit: SlaUnit }
+  business_hours: { days: Day[]; start: string; end: string }
+  timezone: string
+  holidays: string[]
+}
+export type SettingsData = SettingsValues & {
+  is_default: boolean
+  updated_at: string | null
+  version: string
+  time_zones: string[]
+}
+
 /** Names for the three roles in dropdowns. The Roles page uses the labels the backend sends. */
 export const ROLE_LABEL: Record<Role, string> = {
   admin: 'Main Admin',
@@ -70,6 +87,7 @@ export const keys = {
   users: (q: string) => ['admin', 'users', q] as const,
   invites: (q: string) => ['admin', 'invites', q] as const,
   roles: ['admin', 'roles'] as const,
+  settings: ['admin', 'settings'] as const,
 }
 
 function search(q: string): string {
@@ -101,6 +119,19 @@ export function useRoles() {
   return useQuery({
     queryKey: keys.roles,
     queryFn: () => apiGet<RolesOverview>('/admin/roles'),
+  })
+}
+
+export function useSettings() {
+  return useQuery({ queryKey: keys.settings, queryFn: () => apiGet<SettingsData>('/admin/settings') })
+}
+
+/** Save SLA and business hours (Main Admin). The settings are loaded again afterwards. */
+export function useSaveSettings() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (values: SettingsValues) => apiSend<SettingsData>('PUT', '/admin/settings', values),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: keys.settings }),
   })
 }
 

@@ -1,6 +1,12 @@
 import { vi } from 'vitest'
 
-import type { PermissionInfo, Role, RoleInfo, RolesOverview } from '../features/admin/settings/api'
+import type {
+  PermissionInfo,
+  Role,
+  RoleInfo,
+  RolesOverview,
+  SettingsData,
+} from '../features/admin/settings/api'
 
 /**
  * A stand-in backend for tests. Sign-in doesn't exist yet, so the real API answers 401 to every
@@ -151,7 +157,26 @@ export function rolesOverview(counts: Partial<Record<Role, number>> = {}): Roles
 /** An empty list in the backend's paginated shape. */
 export const EMPTY_PAGE: MockResult = { body: { items: [], total: 0, page: 1, page_size: 200 } }
 
-/** Routes every Settings page needs: who is signed in, and the roles list. */
+/** The answer to GET /admin/settings before anything was saved. */
+export function settingsData(overrides: Partial<SettingsData> = {}): SettingsData {
+  return {
+    sla: { value: 1, unit: 'business_days' },
+    business_hours: { days: ['mon', 'tue', 'wed', 'thu', 'fri'], start: '09:00', end: '18:00' },
+    timezone: 'America/New_York',
+    holidays: ['2026-12-25', '2027-01-01'],
+    is_default: true,
+    updated_at: null,
+    version: 'v1',
+    time_zones: ['America/Chicago', 'America/New_York', 'Asia/Manila'],
+    ...overrides,
+  }
+}
+
+/** Routes every Settings page needs: who is signed in, the roles list and the SLA settings. */
 export function signedInAs(role: Role): Record<string, Route> {
-  return { 'GET /me': meFor(role), 'GET /admin/roles': { body: rolesOverview() } }
+  return {
+    'GET /me': meFor(role),
+    'GET /admin/roles': { body: rolesOverview() },
+    'GET /admin/settings': { body: settingsData() },
+  }
 }

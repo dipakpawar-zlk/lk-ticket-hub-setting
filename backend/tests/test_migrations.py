@@ -28,10 +28,10 @@ def test_upgrade_creates_tables_downgrade_removes_them_and_models_match(
 
     command.upgrade(config, "head")
     engine = create_engine(url)
-    assert {"users", "audit_log", "invites"} <= set(inspect(engine).get_table_names())
+    assert {"users", "audit_log", "invites", "settings"} <= set(inspect(engine).get_table_names())
 
     command.check(config)  # raises if the models and the migrations disagree
 
     command.downgrade(config, "0001_baseline")
-    assert not {"users", "audit_log", "invites"} & set(inspect(engine).get_table_names())
+    assert not {"users", "audit_log", "invites", "settings"} & set(inspect(engine).get_table_names())
     engine.dispose()

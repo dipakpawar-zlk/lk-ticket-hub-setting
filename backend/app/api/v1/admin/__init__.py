@@ -6,10 +6,11 @@ carry the CSRF header (security/csrf.py).
 
 from fastapi import APIRouter, Depends
 
-from app.api.v1.admin import invites, roles, users
+from app.api.v1.admin import invites, roles, settings, users
 from app.security.csrf import require_write_header
 
 router = APIRouter(prefix="/admin", dependencies=[Depends(require_write_header)])
 router.include_router(users.router)
 router.include_router(invites.router)
 router.include_router(roles.router)
+router.include_router(settings.router)
