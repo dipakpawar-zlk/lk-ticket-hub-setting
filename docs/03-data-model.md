@@ -63,7 +63,7 @@ erDiagram
 | name, description | text | |
 | is_builtin | bool | built-ins can't be deleted |
 | is_active | bool | E3: deactivated types are hidden for new requests |
-| current_version_id | uuid null → request_type_versions | the published version agents use |
+| current_version_id | uuid null | the published version agents use. It has no database foreign key (the two tables would point at each other). The service only sets it to a version of the same type |
 | draft_definition | jsonb null | work in progress in the admin builder |
 
 **`request_type_versions`**: id, request_type_id, version (int), definition (jsonb, **immutable**), published_by, published_at. Unique on (request_type_id, version).

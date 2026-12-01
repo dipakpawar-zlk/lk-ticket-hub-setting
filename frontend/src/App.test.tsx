@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from './App'
-import { apiError, EMPTY_PAGE, meFor, mockApi, signedInAs } from './test/mockApi'
+import { apiError, EMPTY_PAGE, meFor, mockApi, signedInAs, typeDetail } from './test/mockApi'
 import { renderWithProviders } from './test/render'
 
 beforeEach(() => {
@@ -13,7 +13,12 @@ beforeEach(() => {
   // There is no backend in a test: a signed-in Main Admin and empty lists answer the Settings calls,
   // and anything else (System status) can't be reached, as before.
   mockApi(
-    { ...signedInAs('admin'), 'GET /admin/users': EMPTY_PAGE, 'GET /admin/invites': EMPTY_PAGE },
+    {
+      ...signedInAs('admin'),
+      'GET /admin/users': EMPTY_PAGE,
+      'GET /admin/invites': EMPTY_PAGE,
+      'GET /admin/request-types/t1': { body: typeDetail({ name: 'Name change' }) },
+    },
     { unknown: 'network_error' },
   )
 })
@@ -54,7 +59,7 @@ describe('the Settings layout', () => {
     ['/admin/settings/users', 'Users'],
     ['/admin/settings/roles', 'Roles & permissions'],
     ['/admin/settings/request-types', 'Request types'],
-    ['/admin/settings/request-types/edit', 'Request type: Name change'],
+    ['/admin/settings/request-types/t1', 'Request type: Name change'],
     ['/admin/settings/sla-hours', 'SLA & hours'],
   ])('shows %s in the Settings layout', async (route, title) => {
     renderWithProviders(<App />, { route })
@@ -66,7 +71,7 @@ describe('the Settings layout', () => {
     expect(screen.queryByRole('heading', { level: 1, name: 'LK Ticket Hub' })).not.toBeInTheDocument()
   })
 
-  it.each(['/admin/settings/foo', '/admin/settings/users/extra', '/admin/settings/request-types/nope'])(
+  it.each(['/admin/settings/foo', '/admin/settings/users/extra', '/admin/settings/request-types/nope/extra'])(
     'sends the unknown address %s to Users',
     async (route) => {
       renderWithProviders(<App />, { route })

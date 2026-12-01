@@ -88,10 +88,12 @@
 | GET | `/admin/users?q=&status=&role=` | D | Users, pending first, with their suggested role. `q` matches email, name, role or status |
 | PATCH | `/admin/users/{id}` | D | `{ role?, status? }`. Approve = `{ role, status: "active" }` on a pending user. Also changes a role, or sets `deactivated` / `active`. Refused for your own account (403 `cannot_change_self`) and for the last active admin (409 `last_admin`) |
 | GET / PUT | `/admin/profile-role-map` | D | The Zoho profile → suggested role table |
-| GET | `/admin/zoho/lead-fields` | D | Lead field metadata (API name, label, type, read-only, picklist values), cached |
+| GET | `/admin/zoho/lead-fields?refresh=` | T D | Lead field metadata (API name, label, type, read-only, picklist values), cached |
 | GET | `/admin/request-types` | T D | All types, including inactive ones and drafts |
 | POST | `/admin/request-types` | D | Create a type: `{ key, name, description }` plus an empty draft |
 | PUT | `/admin/request-types/{id}/draft` | D | Save the draft definition. It's validated for shape only |
+| GET | `/admin/request-types/{id}` | T D | One type: the draft, the published definition, and the version history |
+| POST | `/admin/request-types/{id}/validate` | T D | Check the saved draft against live Zoho Lead fields, using the caller's own Zoho token. Returns `{ ok, problems }`. Changes nothing |
 | POST | `/admin/request-types/{id}/publish` | D | Fully validate the draft against Zoho metadata ([ADR-0004](adr/0004-configurable-request-types.md) §3) and create a new version. Returns 400 with the specific problems if invalid |
 | POST | `/admin/request-types/{id}/activate` · `/deactivate` | D | E3 |
 | GET / PUT | `/admin/settings` | GET: T D · PUT: D | SLA, business hours, timezone, holidays (E4) |

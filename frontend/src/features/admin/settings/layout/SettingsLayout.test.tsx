@@ -33,7 +33,7 @@ function renderLayout(route = '/admin/settings/users') {
         />
         <Route path="/admin/settings/roles" element={<StandInPage title="Roles & permissions" />} />
         <Route path="/admin/settings/request-types" element={<StandInPage title="Request types" />} />
-        <Route path="/admin/settings/request-types/edit" element={<StandInPage title="Request type" />} />
+        <Route path="/admin/settings/request-types/t1" element={<StandInPage title="Request type" />} />
         <Route path="/admin/settings/sla-hours" element={<StandInPage title="SLA & hours" />} />
       </Route>
     </Routes>,
@@ -97,7 +97,7 @@ describe('SettingsLayout for a Main Admin', () => {
   })
 
   it('keeps Request types highlighted on the request type edit page', async () => {
-    renderLayout('/admin/settings/request-types/edit')
+    renderLayout('/admin/settings/request-types/t1')
     await page('Request type')
 
     expect(subs().getByRole('link', { name: 'Request types' })).toHaveAttribute('aria-current', 'page')
@@ -178,7 +178,7 @@ describe('SettingsLayout for a Main Admin', () => {
     ['/admin/settings/users', 'Settings › Users (W6a · E1)'],
     ['/admin/settings/roles', 'Settings › Roles & permissions (W6b · E1)'],
     ['/admin/settings/request-types', 'Settings › Request types (W7 · E2, E3)'],
-    ['/admin/settings/request-types/edit', 'Settings › Request type (W7 · E2)'],
+    ['/admin/settings/request-types/t1', 'Settings › Request type (W7 · E2)'],
     ['/admin/settings/sla-hours', 'Settings › SLA & hours (W8 · E4)'],
   ])('shows the right strip text on %s', async (route, expected) => {
     renderLayout(route)

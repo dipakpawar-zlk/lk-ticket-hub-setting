@@ -63,7 +63,7 @@ export function App() {
         <Route path="/admin/settings/users" element={<UsersPage />} />
         <Route path="/admin/settings/roles" element={<RolesPage />} />
         <Route path="/admin/settings/request-types" element={<RequestTypesPage />} />
-        <Route path="/admin/settings/request-types/edit" element={<RequestTypeEditPage />} />
+        <Route path="/admin/settings/request-types/:typeId" element={<RequestTypeEditPage />} />
         <Route path="/admin/settings/sla-hours" element={<SlaHoursPage />} />
         <Route path="/admin/settings/:section/*" element={<Navigate to="/admin/settings/users" replace />} />
       </Route>

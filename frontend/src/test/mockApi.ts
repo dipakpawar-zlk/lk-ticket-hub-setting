@@ -5,7 +5,9 @@ import type {
   Role,
   RoleInfo,
   RolesOverview,
+  LeadField,
   SettingsData,
+  TypeDetail,
 } from '../features/admin/settings/api'
 
 /**
@@ -172,11 +174,85 @@ export function settingsData(overrides: Partial<SettingsData> = {}): SettingsDat
   }
 }
 
+export const LEAD_FIELDS: LeadField[] = [
+  { api_name: 'Street', label: 'Street', type: 'text', read_only: false, picklist: [] },
+  { api_name: 'City', label: 'City', type: 'text', read_only: false, picklist: [] },
+  {
+    api_name: 'Lead_Status',
+    label: 'Lead Status',
+    type: 'picklist',
+    read_only: false,
+    picklist: ['Open', 'Do Not Contact'],
+  },
+  { api_name: 'Created_Time', label: 'Created Time', type: 'datetime', read_only: true, picklist: [] },
+]
+
+/** A published, active request type with two form fields. Pass overrides to change it. */
+export function typeDetail(overrides: Partial<TypeDetail> = {}): TypeDetail {
+  const definition = {
+    fields: [
+      {
+        key: 'street',
+        label: 'Street',
+        input: 'text' as const,
+        required: true,
+        help: '',
+        options: [],
+        accept: [],
+        max_mb: 25,
+        multiple: false,
+      },
+      {
+        key: 'proof',
+        label: 'Proof',
+        input: 'file' as const,
+        required: false,
+        help: '',
+        options: [],
+        accept: ['pdf'],
+        max_mb: 25,
+        multiple: true,
+      },
+    ],
+    actions: [
+      { kind: 'update_field' as const, from: 'street', zoho_field: 'Street' },
+      { kind: 'attach_files' as const, from: 'proof' },
+    ],
+  }
+  return {
+    id: 't1',
+    key: 'address_change',
+    name: 'Address change',
+    description: 'Customer moved',
+    is_builtin: true,
+    is_active: true,
+    current_version: 1,
+    has_draft: false,
+    field_count: 2,
+    actions_summary: 'Update 1 Lead field, Attach files to Lead',
+    draft: null,
+    current_definition: definition,
+    versions: [
+      {
+        version: 1,
+        published_at: '2026-12-01T10:00:00Z',
+        published_by: null,
+        field_count: 2,
+        action_count: 2,
+      },
+    ],
+    token: 'tok1',
+    ...overrides,
+  }
+}
+
 /** Routes every Settings page needs: who is signed in, the roles list and the SLA settings. */
 export function signedInAs(role: Role): Record<string, Route> {
   return {
     'GET /me': meFor(role),
     'GET /admin/roles': { body: rolesOverview() },
     'GET /admin/settings': { body: settingsData() },
+    'GET /admin/request-types': { body: [] },
+    'GET /admin/zoho/lead-fields': { body: LEAD_FIELDS },
   }
 }

@@ -18,7 +18,7 @@ can be built and tested **without touching real Zoho** (see [ADR-0003](../docs/a
 | Leads search, get, update | `/crm/v.../Leads/...` | Slices S2–S3 |
 | Tasks create/update (linked to Lead) | `/crm/v.../Tasks` | Slice S2 |
 | Lead attachments upload | `/crm/v.../Leads/{id}/Attachments` | Slice S3 |
-| Lead field metadata | `/crm/v.../settings/fields?module=Leads` | Slice S5 (admin) |
+| Lead field metadata | `GET /crm/v6/settings/fields?module=Leads` | Settings slice 4 |
 
 Exact Zoho API versions and paths are confirmed against Zoho's docs and the sandbox
 when each slice is built.

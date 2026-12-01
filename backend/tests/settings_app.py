@@ -15,6 +15,7 @@ from app.security.current_user import get_current_user_id
 from app.security.permissions import Permission
 from app.security.rbac import require_permission
 from app.services.audit import record_audit
+from app.zoho.tokens import get_token_provider
 
 
 class SignedIn:
@@ -24,7 +25,16 @@ class SignedIn:
         self.user_id: uuid.UUID = uuid.uuid4()
 
 
-def build_app(factory: sessionmaker[Session]) -> tuple[FastAPI, SignedIn]:
+class StaticTestTokens:
+    """A fixed test token for the fake Zoho. Real tokens come with sign-in."""
+
+    def access_token_for(self, user: User) -> str:
+        return "test-token"
+
+
+def build_app(
+    factory: sessionmaker[Session], *, with_zoho: bool = False
+) -> tuple[FastAPI, SignedIn]:
     app = create_app()
     who = SignedIn()
 
@@ -34,6 +44,8 @@ def build_app(factory: sessionmaker[Session]) -> tuple[FastAPI, SignedIn]:
 
     app.dependency_overrides[get_session] = _session
     app.dependency_overrides[get_current_user_id] = lambda: who.user_id
+    if with_zoho:
+        app.dependency_overrides[get_token_provider] = lambda: StaticTestTokens()
 
     probes = APIRouter(prefix="/probe")
 
@@ -71,7 +83,9 @@ def build_app(factory: sessionmaker[Session]) -> tuple[FastAPI, SignedIn]:
     return app, who
 
 
-def client_for(factory: sessionmaker[Session]) -> tuple[TestClient, SignedIn]:
-    app, who = build_app(factory)
+def client_for(
+    factory: sessionmaker[Session], *, with_zoho: bool = False
+) -> tuple[TestClient, SignedIn]:
+    app, who = build_app(factory, with_zoho=with_zoho)
     headers = {"X-Requested-With": "lk-ticket-hub"}  # what the real frontend sends on every call
     return TestClient(app, raise_server_exceptions=False, headers=headers), who

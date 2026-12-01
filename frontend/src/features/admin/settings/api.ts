@@ -72,6 +72,72 @@ export type SettingsData = SettingsValues & {
   time_zones: string[]
 }
 
+export type InputType = 'text' | 'textarea' | 'number' | 'date' | 'select' | 'file'
+
+export type FieldDef = {
+  key: string
+  label: string
+  input: InputType
+  required: boolean
+  help: string
+  options: string[]
+  accept: string[]
+  max_mb: number
+  multiple: boolean
+}
+
+export type ActionDef =
+  | { kind: 'update_field'; from: string; zoho_field: string }
+  | { kind: 'set_value'; zoho_field: string; value: string }
+  | { kind: 'attach_files'; from: string }
+
+/** A request type's form and what it does in Zoho (ADR-0004). */
+export type Definition = { fields: FieldDef[]; actions: ActionDef[] }
+
+export type TypeSummary = {
+  id: string
+  key: string
+  name: string
+  description: string
+  is_builtin: boolean
+  is_active: boolean
+  current_version: number | null
+  has_draft: boolean
+  field_count: number
+  actions_summary: string
+}
+
+export type TypeVersion = {
+  version: number
+  published_at: string
+  published_by: string | null
+  field_count: number
+  action_count: number
+}
+
+export type TypeDetail = TypeSummary & {
+  draft: Definition | null
+  current_definition: Definition | null
+  versions: TypeVersion[]
+  token: string
+}
+
+export type Problem = {
+  code: string
+  message: string
+  action_index: number | null
+  zoho_field: string | null
+}
+export type ValidationResult = { ok: boolean; problems: Problem[] }
+
+export type LeadField = {
+  api_name: string
+  label: string
+  type: string
+  read_only: boolean
+  picklist: string[]
+}
+
 /** Names for the three roles in dropdowns. The Roles page uses the labels the backend sends. */
 export const ROLE_LABEL: Record<Role, string> = {
   admin: 'Main Admin',
@@ -88,6 +154,9 @@ export const keys = {
   invites: (q: string) => ['admin', 'invites', q] as const,
   roles: ['admin', 'roles'] as const,
   settings: ['admin', 'settings'] as const,
+  types: ['admin', 'request-types'] as const,
+  type: (id: string) => ['admin', 'request-types', id] as const,
+  leadFields: ['admin', 'zoho', 'lead-fields'] as const,
 }
 
 function search(q: string): string {
@@ -133,6 +202,67 @@ export function useSaveSettings() {
     mutationFn: (values: SettingsValues) => apiSend<SettingsData>('PUT', '/admin/settings', values),
     onSettled: () => queryClient.invalidateQueries({ queryKey: keys.settings }),
   })
+}
+
+export function useRequestTypes() {
+  return useQuery({
+    queryKey: keys.types,
+    queryFn: () => apiGet<TypeSummary[]>('/admin/request-types'),
+  })
+}
+
+export function useRequestType(id: string) {
+  return useQuery({
+    queryKey: keys.type(id),
+    queryFn: () => apiGet<TypeDetail>(`/admin/request-types/${id}`),
+  })
+}
+
+/** The Zoho Lead fields. Fails with a clear message when Zoho can't be reached or isn't connected. */
+export function useLeadFields() {
+  return useQuery({
+    queryKey: keys.leadFields,
+    queryFn: () => apiGet<LeadField[]>('/admin/zoho/lead-fields'),
+    staleTime: 5 * 60 * 1000,
+  })
+}
+
+/** Every request-type change reloads the list and the open type. */
+function useTypeMutation<T, V>(run: (variables: V) => Promise<T>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: run,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: keys.types }),
+  })
+}
+
+export function useCreateType() {
+  return useTypeMutation((body: { key: string; name: string; description: string }) =>
+    apiSend<TypeDetail>('POST', '/admin/request-types', body),
+  )
+}
+
+export function useSaveDraft() {
+  return useTypeMutation(
+    ({ id, ...body }: { id: string; name: string; description: string; definition: Definition }) =>
+      apiSend<TypeDetail>('PUT', `/admin/request-types/${id}/draft`, body),
+  )
+}
+
+export function useValidateType() {
+  return useMutation({
+    mutationFn: (id: string) => apiSend<ValidationResult>('POST', `/admin/request-types/${id}/validate`),
+  })
+}
+
+export function usePublishType() {
+  return useTypeMutation((id: string) => apiSend<TypeDetail>('POST', `/admin/request-types/${id}/publish`))
+}
+
+export function useSetActive() {
+  return useTypeMutation(({ id, active }: { id: string; active: boolean }) =>
+    apiSend<TypeDetail>('POST', `/admin/request-types/${id}/${active ? 'activate' : 'deactivate'}`),
+  )
 }
 
 type UserChange = { role?: Role; status?: 'active' | 'deactivated' }

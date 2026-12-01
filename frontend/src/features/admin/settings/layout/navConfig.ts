@@ -135,7 +135,7 @@ export const SETTINGS_SCREENS: Record<
   typeEdit: {
     label: 'Request type',
     tag: 'W7 · E2',
-    path: '/admin/settings/request-types/edit',
+    path: '/admin/settings/request-types',
     activeSub: 'types',
     permission: 'settings.view',
   },
@@ -148,9 +148,11 @@ export const SETTINGS_SCREENS: Record<
   },
 }
 
-/** Which Settings screen a URL belongs to. */
+/** Which Settings screen a URL belongs to. The edit page's path is the list's path plus an id. */
 export function screenForPath(pathname: string): SettingsScreen | undefined {
   const clean = pathname.length > 1 ? pathname.replace(/\/$/, '') : pathname
+  // /admin/settings/request-types/<id> is the edit page of one type.
+  if (clean.startsWith(`${SETTINGS_SCREENS.types.path}/`)) return 'typeEdit'
   const found = Object.entries(SETTINGS_SCREENS).find(([, screen]) => screen.path === clean)
   return found?.[0] as SettingsScreen | undefined
 }
