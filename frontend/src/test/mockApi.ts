@@ -6,6 +6,8 @@ import type {
   RoleInfo,
   RolesOverview,
   LeadField,
+  Proposal,
+  ProposalDetail,
   SettingsData,
   TypeDetail,
 } from '../features/admin/settings/api'
@@ -246,6 +248,35 @@ export function typeDetail(overrides: Partial<TypeDetail> = {}): TypeDetail {
   }
 }
 
+export function proposal(overrides: Partial<Proposal> = {}): Proposal {
+  return {
+    id: 'p1',
+    entity_type: 'settings',
+    entity_id: null,
+    action: 'update',
+    summary: 'Change SLA and business hours',
+    status: 'pending',
+    proposed_by: { id: 'me-team_lead', name: 'Kim Lo' },
+    proposed_at: '2026-12-02T09:00:00Z',
+    reviewed_by: null,
+    reviewed_at: null,
+    review_note: null,
+    ...overrides,
+  }
+}
+
+/** A proposal to change the SLA from 1 to 2 business days, in the detail shape. */
+export function proposalDetail(overrides: Partial<ProposalDetail> = {}): ProposalDetail {
+  const current = settingsData()
+  return {
+    ...proposal(),
+    proposed: { ...current, sla: { value: 2, unit: 'business_days' } },
+    current: { ...current },
+    stale: false,
+    ...overrides,
+  }
+}
+
 /** Routes every Settings page needs: who is signed in, the roles list and the SLA settings. */
 export function signedInAs(role: Role): Record<string, Route> {
   return {
@@ -254,5 +285,6 @@ export function signedInAs(role: Role): Record<string, Route> {
     'GET /admin/settings': { body: settingsData() },
     'GET /admin/request-types': { body: [] },
     'GET /admin/zoho/lead-fields': { body: LEAD_FIELDS },
+    'GET /admin/proposals': { body: [] },
   }
 }

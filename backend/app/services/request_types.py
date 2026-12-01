@@ -178,6 +178,14 @@ def _row(session: Session, type_id: uuid.UUID, *, lock: bool = False) -> Request
     return row
 
 
+def get_row(session: Session, type_id: uuid.UUID) -> RequestType:
+    return _row(session, type_id)
+
+
+def key_exists(session: Session, key: str) -> bool:
+    return session.scalar(select(RequestType.id).where(RequestType.key == key)) is not None
+
+
 def _version(session: Session, row: RequestType) -> RequestTypeVersion | None:
     if row.current_version_id is None:
         return None

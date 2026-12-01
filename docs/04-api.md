@@ -100,9 +100,11 @@
 | GET | `/admin/roles` | T D | The roles, the permission catalog and user counts per role (ADR-0006) |
 | GET / POST | `/admin/invites` | D | List or create invites `{ email, role }` (ADR-0006) |
 | POST | `/admin/invites/{id}/revoke` | D | Revoke a pending invite |
-| POST | `/admin/proposals` | T | Propose an SLA or request-type change (ADR-0006) |
+| POST | `/admin/proposals` | T | Propose an SLA or request-type change `{ entity_type, action, entity_id?, payload }` (ADR-0006). Actions: `update` (settings), `create`, `save_draft`, `publish`, `activate`, `deactivate` (request types). A publish proposal is checked against Zoho with the proposer's token |
 | GET | `/admin/proposals?status=` | T D | List proposals (a team leader sees their own) |
-| POST | `/admin/proposals/{id}/approve` · `/reject` | D | Apply the change, or reject it with `{ reason }` |
+| GET | `/admin/proposals/{id}` | T D | One proposal with what is proposed, what is live, and `stale` |
+| POST | `/admin/proposals/{id}/withdraw` | T | The proposer withdraws a pending proposal |
+| POST | `/admin/proposals/{id}/approve` · `/reject` | D | Apply the change in one transaction (409 `proposal_stale` if it changed since), or reject it with `{ reason }` |
 | GET | `/admin/outbox?status=failed,dead` | D | Zoho sync jobs that need attention |
 | GET | `/admin/audit?entity_type=&request_id=&from=&to=` | D | Search the audit log |
 

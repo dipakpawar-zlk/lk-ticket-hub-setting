@@ -73,6 +73,12 @@ export const NAV_GROUPS: NavGroup[] = [
         path: '/admin/settings/request-types',
       },
       { id: 'sla', label: 'SLA & hours', permission: 'settings.view', path: '/admin/settings/sla-hours' },
+      {
+        id: 'approvals',
+        label: 'Approvals',
+        permission: 'settings.view',
+        path: '/admin/settings/approvals',
+      },
     ],
   },
 ]
@@ -104,7 +110,7 @@ export function groupBadge(group: NavGroup): number {
   return group.subs.reduce((total, sub) => total + subBadge(sub.id), 0)
 }
 
-export type SettingsScreen = 'users' | 'roles' | 'types' | 'typeEdit' | 'sla'
+export type SettingsScreen = 'users' | 'roles' | 'types' | 'typeEdit' | 'sla' | 'approvals'
 
 /** Each Settings screen: its name and tag in the preview strip, its URL, its link and its permission. */
 export const SETTINGS_SCREENS: Record<
@@ -144,6 +150,13 @@ export const SETTINGS_SCREENS: Record<
     tag: 'W8 · E4',
     path: '/admin/settings/sla-hours',
     activeSub: 'sla',
+    permission: 'settings.view',
+  },
+  approvals: {
+    label: 'Approvals',
+    tag: 'E5',
+    path: '/admin/settings/approvals',
+    activeSub: 'approvals',
     permission: 'settings.view',
   },
 }

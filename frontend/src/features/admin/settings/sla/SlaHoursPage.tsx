@@ -4,6 +4,7 @@ import {
   errorMessage,
   useMe,
   useSaveSettings,
+  useSubmitProposal,
   useSettings,
   type Day,
   type SettingsData,
@@ -53,9 +54,13 @@ function formatDate(iso: string): string {
  * The form. It starts from the saved values, and is remounted (see `key` below) whenever the saved
  * version changes, so after a save it shows exactly what the server stored.
  */
-function SlaForm({ data, canEdit }: { data: SettingsData; canEdit: boolean }) {
+/** manage: a Main Admin saves directly. propose: a Team Leader sends it for approval. view: read only. */
+type Mode = 'manage' | 'propose' | 'view'
+
+function SlaForm({ data, mode }: { data: SettingsData; mode: Mode }) {
   const toast = useToast()
   const save = useSaveSettings()
+  const propose = useSubmitProposal()
   const [value, setValue] = useState(String(data.sla.value))
   const [unit, setUnit] = useState<SlaUnit>(data.sla.unit)
   const [days, setDays] = useState<Day[]>(data.business_hours.days)
@@ -67,7 +72,9 @@ function SlaForm({ data, canEdit }: { data: SettingsData; canEdit: boolean }) {
   const [errors, setErrors] = useState<string[]>([])
   const [confirming, setConfirming] = useState(false)
 
-  const readOnly = !canEdit
+  const readOnly = mode === 'view'
+  const proposing = mode === 'propose'
+  const pending = save.isPending || propose.isPending
 
   function check(): string[] {
     const found: string[] = []
@@ -90,14 +97,20 @@ function SlaForm({ data, canEdit }: { data: SettingsData; canEdit: boolean }) {
   async function saveConfirmed() {
     setConfirming(false)
     try {
-      await save.mutateAsync({
+      const values = {
         sla: { value: Number(value), unit },
         business_hours: { days, start, end },
         timezone,
         holidays,
-      })
+      }
+      if (proposing) {
+        await propose.mutateAsync({ entity_type: 'settings', action: 'update', payload: values })
+        toast('Sent for approval. Nothing changes until a Main Admin approves it.')
+      } else {
+        await save.mutateAsync(values)
+        toast('Settings saved')
+      }
       setErrors([])
-      toast('Settings saved')
     } catch (error) {
       setErrors([errorMessage(error)])
     }
@@ -114,6 +127,11 @@ function SlaForm({ data, canEdit }: { data: SettingsData; canEdit: boolean }) {
         {readOnly && (
           <Callout tone="info" icon="i" title="View only">
             <div>Only a Main Admin can change these settings.</div>
+          </Callout>
+        )}
+        {proposing && (
+          <Callout tone="info" icon="i" title="Changes need approval">
+            <div>Your changes are sent to a Main Admin. Nothing changes until they approve.</div>
           </Callout>
         )}
         <Field label="SLA">
@@ -234,17 +252,21 @@ function SlaForm({ data, canEdit }: { data: SettingsData; canEdit: boolean }) {
         )}
         {!readOnly && (
           <div>
-            <Button variant="primary" disabled={save.isPending} onClick={askToSave}>
-              Save
+            <Button variant="primary" disabled={pending} onClick={askToSave}>
+              {proposing ? 'Submit for approval' : 'Save'}
             </Button>
           </div>
         )}
       </Panel>
       <ConfirmModal
         open={confirming}
-        title="Save SLA and business hours?"
-        text="New requests use these settings from now on. Requests already raised keep their due date."
-        actionLabel="Save"
+        title={proposing ? 'Send this change for approval?' : 'Save SLA and business hours?'}
+        text={
+          proposing
+            ? 'A Main Admin will review it. The settings stay as they are until it is approved.'
+            : 'New requests use these settings from now on. Requests already raised keep their due date.'
+        }
+        actionLabel={proposing ? 'Send for approval' : 'Save'}
         onConfirm={() => void saveConfirmed()}
         onCancel={() => setConfirming(false)}
       />
@@ -254,12 +276,17 @@ function SlaForm({ data, canEdit }: { data: SettingsData; canEdit: boolean }) {
 
 /**
  * Settings → SLA & hours (reference screen W8). Loads and saves through the backend
- * (GET and PUT /admin/settings). Only users with the `sla.manage` permission can edit.
+ * (GET and PUT /admin/settings). A Main Admin (`sla.manage`) saves directly. A Team Leader (`settings.propose`) sends a proposal.
  */
 export function SlaHoursPage() {
   const settings = useSettings()
   const me = useMe()
-  const canEdit = me.data?.permissions.includes('sla.manage') ?? false
+  const permissions = me.data?.permissions ?? []
+  const mode: Mode = permissions.includes('sla.manage')
+    ? 'manage'
+    : permissions.includes('settings.propose')
+      ? 'propose'
+      : 'view'
 
   let body
   if (settings.isPending) {
@@ -276,7 +303,7 @@ export function SlaHoursPage() {
       </>
     )
   } else {
-    body = <SlaForm key={settings.data.version} data={settings.data} canEdit={canEdit} />
+    body = <SlaForm key={settings.data.version} data={settings.data} mode={mode} />
   }
 
   return (

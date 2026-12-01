@@ -8,6 +8,7 @@ import {
   apiError,
   LEAD_FIELDS,
   mockApi,
+  proposal,
   signedInAs,
   typeDetail,
   type MockRequest,
@@ -404,21 +405,123 @@ describe('RequestTypeEditPage: turning the type on and off, and who may edit', (
     await waitFor(() => expect(toast()).toHaveTextContent('Address change turned off'))
     expect(api.callsTo('POST', '/admin/request-types/t1/deactivate')).toHaveLength(1)
   })
+})
 
-  it('shows a Team Leader everything read-only, with no save or publish buttons', async () => {
-    backend('team_lead', typeDetail())
+describe('RequestTypeEditPage: a Team Leader proposes instead of changing', () => {
+  function lead(initial: TypeDetail, extra: Parameters<typeof mockApi>[0] = {}) {
+    return backend('team_lead', initial, {
+      'POST /admin/proposals': { status: 201, body: proposal() },
+      ...extra,
+    })
+  }
+
+  it('can edit, sees the approval notice, and has no direct save, check or publish buttons', async () => {
+    lead(typeDetail())
     renderPage()
 
-    expect(await screen.findByText('Only a Main Admin can change request types.')).toBeInTheDocument()
-    expect(screen.getByLabelText('Label of field 1')).toBeDisabled()
-    expect(screen.getByLabelText('Lead field of action 1')).toBeDisabled()
-    for (const name of ['Save draft', 'Check against Zoho', '+ Add field', '+ Update a Lead field']) {
-      expect(
-        screen.queryByRole('button', { name: new RegExp(name.replace('+', '\\+')) }),
-      ).not.toBeInTheDocument()
+    expect(
+      await screen.findByText('Your changes are sent to a Main Admin. Nothing changes until they approve.'),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText('Label of field 1')).toBeEnabled()
+    for (const name of ['Save draft', 'Check against Zoho']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
     }
-    expect(screen.queryByRole('button', { name: /^Publish/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Publish v/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Submit draft for approval' })).toBeDisabled()
+  })
+
+  it('submits the edited draft for approval and never saves it directly', async () => {
+    const user = userEvent.setup()
+    const api = lead(typeDetail())
+    renderPage()
+    const label = await screen.findByLabelText('Label of field 1')
+
+    await user.type(label, '!')
+    await user.click(screen.getByRole('button', { name: 'Submit draft for approval' }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent('Sent for approval'))
+    expect(api.callsTo('PUT', '/admin/request-types/t1/draft')).toHaveLength(0)
+    const sent = api.callsTo('POST', '/admin/proposals')[0].body as {
+      entity_id: string
+      action: string
+      payload: { definition: Definition }
+    }
+    expect(sent).toMatchObject({ entity_id: 't1', action: 'save_draft' })
+    expect(sent.payload.definition.fields[0].label).toBe('Street!')
+  })
+
+  it('proposes publishing only when there is a saved draft and no unsaved edits', async () => {
+    const user = userEvent.setup()
+    const api = lead(typeDetail({ draft: typeDetail().current_definition, has_draft: true }))
+    renderPage()
+    const label = await screen.findByLabelText('Label of field 1')
+    const propose = screen.getByRole('button', { name: 'Propose publishing v2' })
+    expect(propose).toBeEnabled()
+
+    await user.type(label, 'x')
+    expect(propose).toBeDisabled()
+    await user.clear(label)
+    await user.type(label, 'Street')
+    expect(propose).toBeEnabled()
+    await user.click(propose)
+
+    await waitFor(() => expect(toast()).toHaveTextContent('Sent for approval'))
+    expect(api.callsTo('POST', '/admin/proposals')[0].body).toEqual({
+      entity_type: 'request_type',
+      action: 'publish',
+      entity_id: 't1',
+      payload: {},
+    })
+    expect(api.callsTo('POST', '/admin/request-types/t1/publish')).toHaveLength(0)
+  })
+
+  it('has nothing to propose publishing when there is no saved draft', async () => {
+    lead(typeDetail())
+    renderPage()
+    await screen.findByLabelText('Label of field 1')
+
+    expect(screen.getByRole('button', { name: 'Propose publishing v2' })).toBeDisabled()
+  })
+
+  it('lists Zoho problems when the publish proposal is refused', async () => {
+    const user = userEvent.setup()
+    lead(typeDetail({ draft: typeDetail().current_definition, has_draft: true }), {
+      'POST /admin/proposals': apiError(400, 'publish_validation_failed', 'Fix the problems first.', {
+        problems: [
+          {
+            code: 'unknown_zoho_field',
+            message: 'Nope is not a Lead field.',
+            action_index: 0,
+            zoho_field: 'Nope',
+          },
+        ],
+      }),
+    })
+    renderPage()
+    await screen.findByLabelText('Label of field 1')
+
+    await user.click(screen.getByRole('button', { name: 'Propose publishing v2' }))
+
+    expect(await screen.findByText('Fix these before publishing')).toBeInTheDocument()
+  })
+
+  it('asks, then proposes turning the type off instead of doing it', async () => {
+    const user = userEvent.setup()
+    const api = lead(typeDetail())
+    renderPage()
+    await screen.findByLabelText('Label of field 1')
+
+    await user.click(screen.getByRole('switch'))
+    expect(screen.getByRole('dialog')).toHaveTextContent('Ask to turn off Address change?')
+    await user.click(screen.getByRole('button', { name: 'Send for approval' }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent('Sent for approval'))
+    expect(api.callsTo('POST', '/admin/request-types/t1/deactivate')).toHaveLength(0)
+    expect(api.callsTo('POST', '/admin/proposals')[0].body).toEqual({
+      entity_type: 'request_type',
+      action: 'deactivate',
+      entity_id: 't1',
+    })
   })
 })
 

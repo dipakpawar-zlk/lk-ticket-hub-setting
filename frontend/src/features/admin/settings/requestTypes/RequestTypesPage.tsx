@@ -1,7 +1,15 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 
-import { errorMessage, useCreateType, useMe, useRequestTypes, useSetActive, type TypeSummary } from '../api'
+import {
+  errorMessage,
+  useCreateType,
+  useMe,
+  useRequestTypes,
+  useSetActive,
+  useSubmitProposal,
+  type TypeSummary,
+} from '../api'
 import { SETTINGS_SCREENS } from '../layout/navConfig'
 import {
   Badge,
@@ -35,10 +43,11 @@ function suggestKey(name: string): string {
 }
 
 /** The "New request type" box. It only exists while open, so its fields start empty every time. */
-function NewTypeModal({ onClose }: { onClose: () => void }) {
+function NewTypeModal({ onClose, proposing }: { onClose: () => void; proposing: boolean }) {
   const toast = useToast()
   const navigate = useNavigate()
   const create = useCreateType()
+  const propose = useSubmitProposal()
   const [name, setName] = useState('')
   const [key, setKey] = useState('')
   const [keyEdited, setKeyEdited] = useState(false)
@@ -52,7 +61,14 @@ function NewTypeModal({ onClose }: { onClose: () => void }) {
       return setError('The key must start with a letter and use only a-z, 0-9 and _ (at most 40).')
     setError('')
     try {
-      const created = await create.mutateAsync({ key: finalKey, name: name.trim(), description })
+      const payload = { key: finalKey, name: name.trim(), description }
+      if (proposing) {
+        await propose.mutateAsync({ entity_type: 'request_type', action: 'create', payload })
+        toast('Sent for approval. The type is created when a Main Admin approves it.')
+        onClose()
+        return
+      }
+      const created = await create.mutateAsync(payload)
       toast(`${created.name} created as a draft`)
       onClose()
       void navigate(`${SETTINGS_SCREENS.typeEdit.path}/${created.id}`)
@@ -94,7 +110,7 @@ function NewTypeModal({ onClose }: { onClose: () => void }) {
       <ModalActions>
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="primary" disabled={create.isPending} onClick={() => void submit()}>
-          Create
+          {proposing ? 'Send for approval' : 'Create'}
         </Button>
       </ModalActions>
     </Modal>
@@ -110,14 +126,27 @@ export function RequestTypesPage() {
   const types = useRequestTypes()
   const me = useMe()
   const setActive = useSetActive()
-  const canManage = me.data?.permissions.includes('request_types.manage') ?? false
+  const propose = useSubmitProposal()
+  const permissions = me.data?.permissions ?? []
+  const canManage = permissions.includes('request_types.manage')
+  const canPropose = permissions.includes('settings.propose')
+  const canChange = canManage || canPropose
   const [creating, setCreating] = useState(false)
-  const [turningOff, setTurningOff] = useState<TypeSummary | null>(null)
+  const [switching, setSwitching] = useState<{ type: TypeSummary; active: boolean } | null>(null)
 
   async function toggle(type: TypeSummary, active: boolean) {
     try {
-      await setActive.mutateAsync({ id: type.id, active })
-      toast(`${type.name} turned ${active ? 'on' : 'off'}`)
+      if (canManage) {
+        await setActive.mutateAsync({ id: type.id, active })
+        toast(`${type.name} turned ${active ? 'on' : 'off'}`)
+      } else {
+        await propose.mutateAsync({
+          entity_type: 'request_type',
+          action: active ? 'activate' : 'deactivate',
+          entity_id: type.id,
+        })
+        toast('Sent for approval. Nothing changes until a Main Admin approves it.')
+      }
     } catch (error) {
       toast(errorMessage(error))
     }
@@ -171,9 +200,12 @@ export function RequestTypesPage() {
               <td>
                 <Toggle
                   on={type.is_active}
-                  disabled={!canManage || setActive.isPending}
+                  disabled={!canChange || setActive.isPending || propose.isPending}
                   onChange={
-                    canManage ? (on) => (on ? void toggle(type, true) : setTurningOff(type)) : undefined
+                    canChange
+                      ? (on) =>
+                          on && canManage ? void toggle(type, true) : setSwitching({ type, active: on })
+                      : undefined
                   }
                 >
                   {type.is_active ? 'On' : 'Off'}
@@ -184,7 +216,7 @@ export function RequestTypesPage() {
                   to={`${SETTINGS_SCREENS.typeEdit.path}/${type.id}`}
                   className={buttonClass({ small: true })}
                 >
-                  {canManage ? 'Edit' : 'View'}
+                  {canChange ? 'Edit' : 'View'}
                 </Link>
               </td>
             </tr>
@@ -207,7 +239,7 @@ export function RequestTypesPage() {
         title="Request types"
         description="What agents can raise, and what each type changes in Zoho. No code changes needed."
         actions={
-          canManage && (
+          canChange && (
             <Button variant="primary" onClick={() => setCreating(true)}>
               + New request type
             </Button>
@@ -215,17 +247,21 @@ export function RequestTypesPage() {
         }
       />
       {body}
-      {creating && <NewTypeModal onClose={() => setCreating(false)} />}
+      {creating && <NewTypeModal proposing={!canManage} onClose={() => setCreating(false)} />}
       <ConfirmModal
-        open={turningOff !== null}
-        title={`Turn off ${turningOff?.name ?? ''}?`}
-        text="Agents can no longer raise new requests of this type. Requests already raised stay visible and can still be resolved."
-        actionLabel="Turn off"
+        open={switching !== null}
+        title={`${canManage ? 'Turn' : 'Ask to turn'} ${switching?.active ? 'on' : 'off'} ${switching?.type.name ?? ''}?`}
+        text={
+          canManage
+            ? 'Agents can no longer raise new requests of this type. Requests already raised stay visible and can still be resolved.'
+            : 'A Main Admin will review it. Nothing changes until it is approved.'
+        }
+        actionLabel={canManage ? 'Turn off' : 'Send for approval'}
         onConfirm={() => {
-          if (turningOff) void toggle(turningOff, false)
-          setTurningOff(null)
+          if (switching) void toggle(switching.type, switching.active)
+          setSwitching(null)
         }}
-        onCancel={() => setTurningOff(null)}
+        onCancel={() => setSwitching(null)}
       />
     </>
   )

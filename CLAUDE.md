@@ -3,7 +3,7 @@
 Project rules for Claude Code. Read `README.md` for the stage roadmap and `docs/` for requirements.
 
 ## Where we are
-- Current stage: **Stage 4: Settings backend** (owner approved the move on 2026-12-01; ADR-0006 accepted). Work happens on `slice/settings-N-…` branches: foundation, users and roles, SLA, request types, approvals.
+- Current stage: **Stage 4: Settings** (owner approved the move on 2026-12-01; ADR-0006 accepted). Work happens on `slice/settings-N-…` branches: 1 foundation, 2 users and roles, 3 SLA, 4 request types, 5 approvals (all built; see the PR for status).
 - Scope is the Settings area only. Sign-in is built last: `get_current_user_id` (app/security/current_user.py) is the seam and fails closed until then. No fake login.
 - Follow the accepted ADRs in `docs/adr/`. Changing one means writing a new ADR, never silently diverging.
 - Move to the next stage only after the user explicitly approves the current gate.

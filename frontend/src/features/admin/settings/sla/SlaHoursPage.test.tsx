@@ -3,7 +3,14 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from '../../../../App'
-import { apiError, mockApi, settingsData, signedInAs, type MockRequest } from '../../../../test/mockApi'
+import {
+  apiError,
+  mockApi,
+  proposal,
+  settingsData,
+  signedInAs,
+  type MockRequest,
+} from '../../../../test/mockApi'
 import { renderWithProviders } from '../../../../test/render'
 import type { SettingsValues } from '../api'
 import { ToastProvider } from '../ui'
@@ -20,6 +27,7 @@ function backend(role: 'admin' | 'team_lead' = 'admin') {
   const api = mockApi({
     ...signedInAs(role),
     'GET /admin/settings': () => ({ body: current }),
+    'POST /admin/proposals': { status: 201, body: proposal() },
     'PUT /admin/settings': (request: MockRequest) => {
       current = {
         ...current,
@@ -197,15 +205,45 @@ describe('SlaHoursPage: saving', () => {
 })
 
 describe('SlaHoursPage: who can edit', () => {
-  it('shows a Team Leader the values read-only, with no Save button', async () => {
-    backend('team_lead')
+  it('lets a Team Leader edit, and sends the change for approval instead of saving it', async () => {
+    const user = userEvent.setup()
+    const api = backend('team_lead')
+    api.calls.length = 0
     renderPage()
+    const value = await screen.findByLabelText('SLA value')
 
-    expect(await screen.findByText('Only a Main Admin can change these settings.')).toBeInTheDocument()
-    expect(screen.getByLabelText('SLA value')).toBeDisabled()
-    expect(screen.getByRole('checkbox', { name: 'Mon' })).toBeDisabled()
+    expect(
+      screen.getByText('Your changes are sent to a Main Admin. Nothing changes until they approve.'),
+    ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '+ Add date' })).not.toBeInTheDocument()
+    await user.clear(value)
+    await user.type(value, '3')
+    await user.click(screen.getByRole('button', { name: 'Submit for approval' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('Send this change for approval?')
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send for approval' }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent('Sent for approval'))
+    expect(api.callsTo('PUT', '/admin/settings')).toHaveLength(0)
+    const sent = api.callsTo('POST', '/admin/proposals')[0].body as {
+      entity_type: string
+      action: string
+      payload: { sla: unknown }
+    }
+    expect(sent).toMatchObject({ entity_type: 'settings', action: 'update' })
+    expect(sent.payload.sla).toEqual({ value: 3, unit: 'business_days' })
+  })
+
+  it('shows the server message when the proposal is refused, and keeps the typed values', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      ...signedInAs('team_lead'),
+      'POST /admin/proposals': apiError(409, 'no_change', 'These are already the current settings.'),
+    })
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Submit for approval' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send for approval' }))
+
+    expect(await screen.findByText('These are already the current settings.')).toBeInTheDocument()
   })
 
   it('shows the Main Admin the editable form', async () => {

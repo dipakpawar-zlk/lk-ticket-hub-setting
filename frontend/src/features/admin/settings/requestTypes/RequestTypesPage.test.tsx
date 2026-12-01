@@ -4,7 +4,7 @@ import { Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from '../../../../App'
-import { apiError, mockApi, signedInAs, typeDetail } from '../../../../test/mockApi'
+import { apiError, mockApi, proposal, signedInAs, typeDetail } from '../../../../test/mockApi'
 import { renderWithProviders } from '../../../../test/render'
 import type { TypeSummary } from '../api'
 import { ToastProvider } from '../ui'
@@ -246,16 +246,90 @@ describe('RequestTypesPage: a new request type', () => {
   })
 })
 
-describe('RequestTypesPage: who can change things', () => {
-  it('shows a Team Leader the list with View links, no New button and locked switches', async () => {
-    show('team_lead', [ADDRESS])
+describe('RequestTypesPage: a Team Leader proposes instead of changing', () => {
+  function showLead(types: TypeSummary[]) {
+    return mockApi({
+      ...signedInAs('team_lead'),
+      'GET /admin/request-types': { body: types },
+      'POST /admin/proposals': { status: 201, body: proposal() },
+    })
+  }
+
+  function renderList() {
+    renderWithProviders(
+      <ToastProvider>
+        <RequestTypesPage />
+      </ToastProvider>,
+    )
+  }
+
+  it('shows Edit links, the New button and working switches', async () => {
+    showLead([ADDRESS])
+    renderList()
     await screen.findByText('Address change')
 
-    expect(screen.queryByRole('button', { name: '+ New request type' })).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'View' })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
-    expect(within(row('Address change')).getByText('On')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '+ New request type' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Edit' })).toBeInTheDocument()
+    expect(within(row('Address change')).getByRole('switch')).toBeEnabled()
+  })
+
+  it('sends a request to create a type for approval, and creates nothing itself', async () => {
+    const user = userEvent.setup()
+    const api = showLead([])
+    renderList()
+    await user.click(await screen.findByRole('button', { name: '+ New request type' }))
+    await user.type(screen.getAllByRole('textbox')[0], 'Phone change')
+    await user.click(screen.getByRole('button', { name: 'Send for approval' }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent('Sent for approval'))
+    expect(api.callsTo('POST', '/admin/request-types')).toHaveLength(0)
+    expect(api.callsTo('POST', '/admin/proposals')[0].body).toEqual({
+      entity_type: 'request_type',
+      action: 'create',
+      payload: { key: 'phone_change', name: 'Phone change', description: '' },
+    })
+  })
+
+  it('asks, then sends a request to turn a type off or on for approval', async () => {
+    const user = userEvent.setup()
+    const api = showLead([ADDRESS, DNC])
+    renderList()
+    await screen.findByText('Address change')
+
+    await user.click(within(row('Address change')).getByRole('switch'))
+    expect(screen.getByRole('dialog')).toHaveTextContent('Ask to turn off Address change?')
+    await user.click(screen.getByRole('button', { name: 'Send for approval' }))
+    await waitFor(() => expect(toast()).toHaveTextContent('Sent for approval'))
+    await user.click(within(row('Do Not Contact')).getByRole('switch'))
+    await user.click(screen.getByRole('button', { name: 'Send for approval' }))
+
+    await waitFor(() => expect(api.callsTo('POST', '/admin/proposals')).toHaveLength(2))
+    expect(api.callsTo('POST', '/admin/proposals').map((c) => c.body)).toEqual([
+      { entity_type: 'request_type', action: 'deactivate', entity_id: 'a' },
+      { entity_type: 'request_type', action: 'activate', entity_id: 'd' },
+    ])
+    const direct = api.calls.filter((c) => c.path.endsWith('/activate') || c.path.endsWith('/deactivate'))
+    expect(direct).toHaveLength(0)
+  })
+
+  it('shows the server message when a proposal is refused', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      ...signedInAs('team_lead'),
+      'GET /admin/request-types': { body: [DNC] },
+      'POST /admin/proposals': apiError(
+        409,
+        'not_published',
+        'Publish this request type before turning it on.',
+      ),
+    })
+    renderList()
+    await screen.findByText('Do Not Contact')
+
+    await user.click(within(row('Do Not Contact')).getByRole('switch'))
+    await user.click(screen.getByRole('button', { name: 'Send for approval' }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent('Publish this request type before turning it on.'))
   })
 })
 

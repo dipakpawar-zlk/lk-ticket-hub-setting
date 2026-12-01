@@ -138,6 +138,40 @@ export type LeadField = {
   picklist: string[]
 }
 
+export type ProposalStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn'
+export type ProposalAction = 'update' | 'create' | 'save_draft' | 'publish' | 'activate' | 'deactivate'
+export type Person = { id: string; name: string }
+
+export type Proposal = {
+  id: string
+  entity_type: 'settings' | 'request_type'
+  entity_id: string | null
+  action: ProposalAction
+  summary: string
+  status: ProposalStatus
+  proposed_by: Person
+  proposed_at: string
+  reviewed_by: Person | null
+  reviewed_at: string | null
+  review_note: string | null
+}
+
+export type ProposalDetail = Proposal & {
+  /** What is proposed (the same shape as the matching save). */
+  proposed: Record<string, unknown>
+  /** What is live now, or null when it doesn't exist yet. */
+  current: Record<string, unknown> | null
+  /** True when it changed after the proposal was made, so approving would be refused. */
+  stale: boolean
+}
+
+export type NewProposal = {
+  entity_type: 'settings' | 'request_type'
+  action: ProposalAction
+  entity_id?: string
+  payload?: Record<string, unknown>
+}
+
 /** Names for the three roles in dropdowns. The Roles page uses the labels the backend sends. */
 export const ROLE_LABEL: Record<Role, string> = {
   admin: 'Main Admin',
@@ -157,6 +191,8 @@ export const keys = {
   types: ['admin', 'request-types'] as const,
   type: (id: string) => ['admin', 'request-types', id] as const,
   leadFields: ['admin', 'zoho', 'lead-fields'] as const,
+  proposals: (status: string) => ['admin', 'proposals', status] as const,
+  proposal: (id: string) => ['admin', 'proposals', 'one', id] as const,
 }
 
 function search(q: string): string {
@@ -263,6 +299,53 @@ export function useSetActive() {
   return useTypeMutation(({ id, active }: { id: string; active: boolean }) =>
     apiSend<TypeDetail>('POST', `/admin/request-types/${id}/${active ? 'activate' : 'deactivate'}`),
   )
+}
+
+export function useProposals(status: ProposalStatus | 'all') {
+  return useQuery({
+    queryKey: keys.proposals(status),
+    queryFn: () => apiGet<Proposal[]>(`/admin/proposals${status === 'all' ? '' : `?status=${status}`}`),
+  })
+}
+
+export function useProposal(id: string | null) {
+  return useQuery({
+    queryKey: keys.proposal(id ?? ''),
+    queryFn: () => apiGet<ProposalDetail>(`/admin/proposals/${id}`),
+    enabled: id !== null,
+  })
+}
+
+/** A Team Leader sends a change for approval. Nothing changes until a Main Admin approves it. */
+export function useSubmitProposal() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (proposal: NewProposal) => apiSend<Proposal>('POST', '/admin/proposals', proposal),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['admin'] }),
+  })
+}
+
+/** Approve (applies the change), reject (with a reason) or withdraw a proposal. */
+export function useDecideProposal() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      id,
+      decision,
+      reason,
+    }: {
+      id: string
+      decision: 'approve' | 'reject' | 'withdraw'
+      reason?: string
+    }) =>
+      apiSend<Proposal>(
+        'POST',
+        `/admin/proposals/${id}/${decision}`,
+        decision === 'reject' ? { reason } : undefined,
+      ),
+    // An approval changes the live settings or types too, so everything under admin is reloaded.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['admin'] }),
+  })
 }
 
 type UserChange = { role?: Role; status?: 'active' | 'deactivated' }

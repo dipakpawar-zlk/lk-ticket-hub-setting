@@ -44,7 +44,7 @@ erDiagram
 
 **`invites`** (ADR-0006): id uuid PK, email (lower-case), role enum(agent, team_lead, admin), status enum(pending, used, expired, revoked), invited_by, created_at, expires_at (created + 7 days [A]), used_at null. At most one `pending` invite per email.
 
-**`change_proposals`** (ADR-0006): id uuid PK, entity_type enum(settings, request_type), entity_id text null, action text, payload jsonb, base_version text null (what the proposer saw, to detect changes), status enum(pending, approved, rejected, withdrawn), proposed_by, proposed_at, reviewed_by null, reviewed_at null, review_note null.
+**`change_proposals`** (ADR-0006): id uuid PK, entity_type enum(settings, request_type), entity_id uuid null (the request type; null for settings and for "create"), action text (`update`, `create`, `save_draft`, `publish`, `activate`, `deactivate`), payload jsonb (the proposed values, in the same shape as the matching save), base_version text null (a fingerprint of what was changing when proposed; approving is refused if it no longer matches), summary text, status enum(pending, approved, rejected, withdrawn), proposed_by, proposed_at, reviewed_by null, reviewed_at null, review_note text null (the reason, required on rejection).
 
 **`profile_role_map`**: zoho_profile_name (PK) → suggested_role. Maintained by the admin (E1).
 

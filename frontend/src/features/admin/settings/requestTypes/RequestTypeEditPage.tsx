@@ -10,6 +10,7 @@ import {
   useRequestType,
   useSaveDraft,
   useSetActive,
+  useSubmitProposal,
   useValidateType,
   type ActionDef,
   type Definition,
@@ -49,6 +50,7 @@ const INPUT_LABEL: Record<InputType, string> = {
   file: 'File',
 }
 const KEY_PATTERN = /^[a-z][a-z0-9_]{0,39}$/
+const SENT = 'Sent for approval. Nothing changes until a Main Admin approves it.'
 const EMPTY: Definition = { fields: [], actions: [] }
 
 function isInputType(value: string): value is InputType {
@@ -93,16 +95,19 @@ function checkShape(name: string, definition: Definition): string[] {
   return found
 }
 
-type EditorProps = { detail: TypeDetail; canManage: boolean }
+/** manage: a Main Admin changes things directly. propose: a Team Leader sends changes for approval. */
+type Mode = 'manage' | 'propose' | 'view'
+type EditorProps = { detail: TypeDetail; mode: Mode }
 
 /** The editor. It starts from the draft (or the published version) and keeps your edits while you save. */
-function Editor({ detail, canManage }: EditorProps) {
+function Editor({ detail, mode }: EditorProps) {
   const toast = useToast()
   const leadFields = useLeadFields()
   const saveDraft = useSaveDraft()
   const validate = useValidateType()
   const publish = usePublishType()
   const setActive = useSetActive()
+  const propose = useSubmitProposal()
 
   const base = detail.draft ?? detail.current_definition ?? EMPTY
   const [name, setName] = useState(detail.name)
@@ -111,9 +116,11 @@ function Editor({ detail, canManage }: EditorProps) {
   const [messages, setMessages] = useState<string[]>([])
   const [problems, setProblems] = useState<Problem[] | null>(null)
   const [confirmPublish, setConfirmPublish] = useState(false)
-  const [confirmOff, setConfirmOff] = useState(false)
+  const [switchTo, setSwitchTo] = useState<boolean | null>(null)
 
-  const readOnly = !canManage
+  const canManage = mode === 'manage'
+  const proposing = mode === 'propose'
+  const readOnly = mode === 'view'
   const dirty =
     name !== detail.name ||
     description !== detail.description ||
@@ -237,10 +244,43 @@ function Editor({ detail, canManage }: EditorProps) {
 
   async function onActive(active: boolean) {
     try {
-      await setActive.mutateAsync({ id: detail.id, active })
-      toast(`${detail.name} turned ${active ? 'on' : 'off'}`)
+      if (canManage) {
+        await setActive.mutateAsync({ id: detail.id, active })
+        toast(`${detail.name} turned ${active ? 'on' : 'off'}`)
+      } else {
+        await propose.mutateAsync({
+          entity_type: 'request_type',
+          action: active ? 'activate' : 'deactivate',
+          entity_id: detail.id,
+        })
+        toast(SENT)
+      }
     } catch (error) {
       toast(errorMessage(error))
+    }
+  }
+
+  /** A Team Leader sends the saved or the edited draft, or a request to publish it, for approval. */
+  async function onPropose(action: 'save_draft' | 'publish') {
+    setProblems(null)
+    if (action === 'save_draft') {
+      const found = checkShape(name, definition)
+      setMessages(found)
+      if (found.length > 0) return
+    }
+    try {
+      await propose.mutateAsync({
+        entity_type: 'request_type',
+        action,
+        entity_id: detail.id,
+        payload: action === 'save_draft' ? { name, description, definition } : {},
+      })
+      setMessages([])
+      toast(SENT)
+    } catch (error) {
+      const found = problemsFrom(error)
+      if (found) setProblems(found)
+      else setMessages(error instanceof ApiError ? validationLines(error) : [errorMessage(error)])
     }
   }
 
@@ -263,8 +303,10 @@ function Editor({ detail, canManage }: EditorProps) {
         actions={
           <Toggle
             on={detail.is_active}
-            disabled={readOnly || setActive.isPending}
-            onChange={readOnly ? undefined : (on) => (on ? void onActive(true) : setConfirmOff(true))}
+            disabled={readOnly || setActive.isPending || propose.isPending}
+            onChange={
+              readOnly ? undefined : (on) => (on && canManage ? void onActive(true) : setSwitchTo(on))
+            }
           >
             Active
           </Toggle>
@@ -273,6 +315,11 @@ function Editor({ detail, canManage }: EditorProps) {
       {readOnly && (
         <Callout tone="info" icon="i" title="View only">
           <div>Only a Main Admin can change request types.</div>
+        </Callout>
+      )}
+      {proposing && (
+        <Callout tone="info" icon="i" title="Changes need approval">
+          <div>Your changes are sent to a Main Admin. Nothing changes until they approve.</div>
         </Callout>
       )}
       <Panel className={styles.details}>
@@ -553,7 +600,22 @@ function Editor({ detail, canManage }: EditorProps) {
         </div>
       )}
 
-      {!readOnly && (
+      {proposing && (
+        <div className={styles.actions}>
+          <Button disabled={!dirty || propose.isPending} onClick={() => void onPropose('save_draft')}>
+            Submit draft for approval
+          </Button>
+          <Button
+            variant="primary"
+            disabled={dirty || !detail.has_draft || propose.isPending}
+            title={dirty ? 'Submit your draft changes first' : undefined}
+            onClick={() => void onPropose('publish')}
+          >
+            Propose publishing v{nextVersion}
+          </Button>
+        </div>
+      )}
+      {canManage && (
         <div className={styles.actions}>
           <Button disabled={validate.isPending || saveDraft.isPending} onClick={() => void onCheck()}>
             Check against Zoho
@@ -613,15 +675,20 @@ function Editor({ detail, canManage }: EditorProps) {
         onCancel={() => setConfirmPublish(false)}
       />
       <ConfirmModal
-        open={confirmOff}
-        title={`Turn off ${detail.name}?`}
-        text="Agents can no longer raise new requests of this type. Requests already raised stay visible."
-        actionLabel="Turn off"
+        open={switchTo !== null}
+        title={`${canManage ? 'Turn' : 'Ask to turn'} ${switchTo ? 'on' : 'off'} ${detail.name}?`}
+        text={
+          canManage
+            ? 'Agents can no longer raise new requests of this type. Requests already raised stay visible.'
+            : 'A Main Admin will review it. Nothing changes until it is approved.'
+        }
+        actionLabel={canManage ? 'Turn off' : 'Send for approval'}
         onConfirm={() => {
-          setConfirmOff(false)
-          void onActive(false)
+          const target = switchTo
+          setSwitchTo(null)
+          if (target !== null) void onActive(target)
         }}
-        onCancel={() => setConfirmOff(false)}
+        onCancel={() => setSwitchTo(null)}
       />
     </>
   )
@@ -635,7 +702,12 @@ export function RequestTypeEditPage() {
   const { typeId = '' } = useParams()
   const detail = useRequestType(typeId)
   const me = useMe()
-  const canManage = me.data?.permissions.includes('request_types.manage') ?? false
+  const permissions = me.data?.permissions ?? []
+  const mode: Mode = permissions.includes('request_types.manage')
+    ? 'manage'
+    : permissions.includes('settings.propose')
+      ? 'propose'
+      : 'view'
 
   if (detail.isPending) return <p role="status">Loading…</p>
   if (detail.isError) {
@@ -652,5 +724,5 @@ export function RequestTypeEditPage() {
       </>
     )
   }
-  return <Editor key={detail.data.id} detail={detail.data} canManage={canManage} />
+  return <Editor key={detail.data.id} detail={detail.data} mode={mode} />
 }

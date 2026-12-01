@@ -2,6 +2,7 @@ import { AppShell, Group, NavLink, Text, Title } from '@mantine/core'
 import { Navigate, NavLink as RouterNavLink, Route, Routes } from 'react-router'
 
 import { SettingsLayout } from './features/admin/settings/layout/SettingsLayout'
+import { ApprovalsPage } from './features/admin/settings/approvals/ApprovalsPage'
 import { RequestTypeEditPage } from './features/admin/settings/requestTypes/RequestTypeEditPage'
 import { RequestTypesPage } from './features/admin/settings/requestTypes/RequestTypesPage'
 import { RolesPage } from './features/admin/settings/roles/RolesPage'
@@ -65,6 +66,7 @@ export function App() {
         <Route path="/admin/settings/request-types" element={<RequestTypesPage />} />
         <Route path="/admin/settings/request-types/:typeId" element={<RequestTypeEditPage />} />
         <Route path="/admin/settings/sla-hours" element={<SlaHoursPage />} />
+        <Route path="/admin/settings/approvals" element={<ApprovalsPage />} />
         <Route path="/admin/settings/:section/*" element={<Navigate to="/admin/settings/users" replace />} />
       </Route>
       <Route path="/" element={<Navigate to="/admin/settings/users" replace />} />
