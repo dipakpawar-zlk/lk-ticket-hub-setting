@@ -11,6 +11,7 @@
 
 - Base path: `/api/v1`. The format is JSON, except for file uploads (multipart).
 - **Auth:** session cookie ([ADR-0002](adr/0002-auth-zoho-oauth.md)). Requests that change data must send the `X-Requested-With: lk-ticket-hub` header.
+- **Settings access:** the server checks a permission on every `/admin/*` call, derived from the user's current role in the database (ADR-0006). Until sign-in exists these calls return 401.
 - **Roles:** `A` = agent, `T` = team leader, `D` = admin, `*` = any active user. Pending users can only call `/me` and `/auth/*`.
 - **Lists** are paginated with `?page=1&page_size=25` and return `{ items, total, page, page_size }`.
 - **Errors** always use one shape:
@@ -88,12 +89,18 @@
 | PATCH | `/admin/users/{id}` | D | `{ role?, status? }`: approve, change the role, or deactivate |
 | GET / PUT | `/admin/profile-role-map` | D | The Zoho profile → suggested role table |
 | GET | `/admin/zoho/lead-fields` | D | Lead field metadata (API name, label, type, read-only, picklist values), cached |
-| GET | `/admin/request-types` | D | All types, including inactive ones and drafts |
+| GET | `/admin/request-types` | T D | All types, including inactive ones and drafts |
 | POST | `/admin/request-types` | D | Create a type: `{ key, name, description }` plus an empty draft |
 | PUT | `/admin/request-types/{id}/draft` | D | Save the draft definition. It's validated for shape only |
 | POST | `/admin/request-types/{id}/publish` | D | Fully validate the draft against Zoho metadata ([ADR-0004](adr/0004-configurable-request-types.md) §3) and create a new version. Returns 400 with the specific problems if invalid |
 | POST | `/admin/request-types/{id}/activate` · `/deactivate` | D | E3 |
-| GET / PUT | `/admin/settings` | D | SLA, business hours, timezone, holidays (E4) |
+| GET / PUT | `/admin/settings` | GET: T D · PUT: D | SLA, business hours, timezone, holidays (E4) |
+| GET | `/admin/roles` | T D | The roles, the permission catalog and user counts per role (ADR-0006) |
+| GET / POST | `/admin/invites` | D | List or create invites `{ email, role }` (ADR-0006) |
+| POST | `/admin/invites/{id}/revoke` | D | Revoke a pending invite |
+| POST | `/admin/proposals` | T | Propose an SLA or request-type change (ADR-0006) |
+| GET | `/admin/proposals?status=` | T D | List proposals (a team leader sees their own) |
+| POST | `/admin/proposals/{id}/approve` · `/reject` | D | Apply the change, or reject it with `{ reason }` |
 | GET | `/admin/outbox?status=failed,dead` | D | Zoho sync jobs that need attention |
 | GET | `/admin/audit?entity_type=&request_id=&from=&to=` | D | Search the audit log |
 

@@ -18,5 +18,6 @@ An **ADR** is a short note recording one important technical decision: the situa
 | [0003](0003-zoho-integration.md) | Zoho writes as each user, through an outbox for reliability; fake Zoho for development | Accepted |
 | [0004](0004-configurable-request-types.md) | Request types as versioned JSON definitions with Zoho field mapping | Accepted |
 | [0005](0005-evidence-file-storage.md) | Evidence files behind a storage interface: local disk now, object storage in production | Accepted |
+| [0006](0006-settings-roles-approvals-invites.md) | Settings: three roles, change approvals, invites, server-side permissions | Accepted |
 
-All five were accepted when the owner approved the Stage 2 design on 2026-11-19.
+ADRs 0001 to 0005 were accepted when the owner approved the Stage 2 design on 2026-11-19. ADR-0006 was accepted on 2026-12-01.

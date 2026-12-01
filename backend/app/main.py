@@ -10,6 +10,8 @@ from fastapi import FastAPI
 
 from app.api.v1 import router as api_v1_router
 from app.config import get_settings
+from app.errors import register_error_handlers
+from app.request_context import correlation_id_middleware
 
 
 def create_app() -> FastAPI:
@@ -28,6 +30,8 @@ def create_app() -> FastAPI:
         redoc_url=None,
         openapi_url="/api/openapi.json",
     )
+    register_error_handlers(app)
+    app.middleware("http")(correlation_id_middleware)
     app.include_router(api_v1_router, prefix="/api/v1")
     return app
 

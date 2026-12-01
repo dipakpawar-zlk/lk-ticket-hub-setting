@@ -46,6 +46,8 @@ Replace the Teams-chat handoff with a tracked service-request workflow. Every cu
 | Complete / reject / ask for more info | ❌ | ✅ [U] | — |
 | Manage users and roles | ❌ | ❌ | ✅ [U] |
 | Manage request types and Zoho field mapping | ❌ | ❌ | ✅ [U] |
+| Propose SLA and request-type changes for approval | ❌ | ✅ (ADR-0006) | — |
+| Approve or reject proposed changes | ❌ | ❌ | ✅ (ADR-0006) |
 
 **Role assignment** [U]
 - The first time someone signs in, the app reads their Zoho profile and **pre-fills a suggested role**, using a profile-to-role mapping the admin maintains.
@@ -205,6 +207,16 @@ Epics A–D were confirmed in review. [U] Epic E was added in v2.
 
 **E4. As an admin, I configure SLA settings.**
 - [ ] I can set the SLA (default **1 business day** [U]), the business hours, the timezone and holidays. [A, the holidays and default hours]
+
+**E5. As a team leader, I propose a Settings change, and the admin approves it.** (ADR-0006)
+- [ ] I can submit an SLA or request-type change as a proposal instead of applying it.
+- [ ] An admin sees pending proposals, and approves them (the change is applied) or rejects them with a reason.
+- [ ] Approving fails clearly if the item changed after the proposal was made.
+- [ ] Every proposal, approval and rejection is in the audit log.
+
+**E6. As an admin, I invite a person with a role.** (ADR-0006)
+- [ ] I can invite an email with a role. The invite lasts 7 days [A] and I can revoke it while pending.
+- [ ] When the person first signs in with that email, they get that role and are active.
 
 ## 7. Non-functional requirements (confirmed in review [U])
 

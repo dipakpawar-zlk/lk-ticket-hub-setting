@@ -42,6 +42,10 @@ erDiagram
 | approved_by, approved_at | uuid, timestamptz | |
 | created_at, last_login_at | timestamptz | |
 
+**`invites`** (ADR-0006): id uuid PK, email (lower-case), role enum(agent, team_lead, admin), status enum(pending, used, expired, revoked), invited_by, created_at, expires_at (created + 7 days [A]), used_at null. At most one `pending` invite per email.
+
+**`change_proposals`** (ADR-0006): id uuid PK, entity_type enum(settings, request_type), entity_id text null, action text, payload jsonb, base_version text null (what the proposer saw, to detect changes), status enum(pending, approved, rejected, withdrawn), proposed_by, proposed_at, reviewed_by null, reviewed_at null, review_note null.
+
 **`profile_role_map`**: zoho_profile_name (PK) → suggested_role. Maintained by the admin (E1).
 
 **`sessions`**: id_hash (PK), user_id, created_at, last_seen_at, expires_at. ([ADR-0002](adr/0002-auth-zoho-oauth.md))
@@ -126,6 +130,7 @@ Indexes: (status, priority, created_at) for the queue; (lead_zoho_id, request_ty
 | entity_type, entity_id | text | e.g. `request`, `request_type`, `user`, `settings` |
 | action | text | e.g. `request.created`, `status.changed`, `zoho.lead_updated`, `type.published`, `user.role_set` |
 | before, after | jsonb null | changed values |
+| correlation_id | text null | the HTTP request ID, to tie related rows together (ADR-0006) |
 
 ### Settings and caches
 

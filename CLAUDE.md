@@ -3,8 +3,8 @@
 Project rules for Claude Code. Read `README.md` for the stage roadmap and `docs/` for requirements.
 
 ## Where we are
-- Current stage: **Stage 3: Project setup** (PRD v2 and the design were approved on 2026-11-19; the ADRs are accepted). Branch `stage-3/setup`.
-- Stage 3 builds only the skeleton, tooling, fake Zoho and CI. Product features start in Stage 4, one slice at a time.
+- Current stage: **Stage 4: Settings backend** (owner approved the move on 2026-12-01; ADR-0006 accepted). Work happens on `slice/settings-N-…` branches: foundation, users and roles, SLA, request types, approvals.
+- Scope is the Settings area only. Sign-in is built last: `get_current_user_id` (app/security/current_user.py) is the seam and fails closed until then. No fake login.
 - Follow the accepted ADRs in `docs/adr/`. Changing one means writing a new ADR, never silently diverging.
 - Move to the next stage only after the user explicitly approves the current gate.
 
