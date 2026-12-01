@@ -90,14 +90,37 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
 class RoleInfo:
     label: str
     who: str
+    responsibilities: tuple[str, ...]
 
 
 ROLE_INFO: dict[Role, RoleInfo] = {
-    Role.AGENT: RoleInfo("Agent", "Team members who raise requests"),
-    Role.TEAM_LEAD: RoleInfo(
-        "Team Leader", "Review and resolve requests, propose Settings changes"
+    Role.AGENT: RoleInfo(
+        "Agent",
+        "Team members who raise requests",
+        (
+            "Raise service requests for customers",
+            "See all requests and reply when more information is needed",
+        ),
     ),
-    Role.ADMIN: RoleInfo("Main Admin", "Manage users and roles, approve Settings changes"),
+    Role.TEAM_LEAD: RoleInfo(
+        "Team Leader",
+        "Team leads who review and resolve requests",
+        (
+            "Pick up, review and resolve requests, including Apply & Complete in Zoho",
+            "See metrics and Zoho sync issues",
+            "Propose SLA and request-type changes for the Main Admin to approve",
+        ),
+    ),
+    Role.ADMIN: RoleInfo(
+        "Main Admin",
+        "Administrators who run the app",
+        (
+            "Manage users, invites and roles",
+            "Change SLA, business hours and request types directly",
+            "Approve or reject changes proposed by Team Leaders",
+            "Search the audit log",
+        ),
+    ),
 }
 
 

@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from '../../../../App'
+import { mockApi, signedInAs } from '../../../../test/mockApi'
 import { renderWithProviders } from '../../../../test/render'
 import { ToastProvider } from '../ui'
 import { RequestTypesPage } from './RequestTypesPage'
@@ -123,8 +124,10 @@ describe('RequestTypesPage', () => {
 
 describe('Request types inside the Settings layout', () => {
   it('opens the edit page from Edit, keeps Request types highlighted, and the back link returns', async () => {
+    mockApi(signedInAs('admin'))
     const user = userEvent.setup()
     renderWithProviders(<App />, { route: '/admin/settings/request-types' })
+    await screen.findByRole('heading', { level: 1, name: 'Request types' })
     const subs = () => within(screen.getByTestId('nav-subs'))
     expect(subs().getByRole('link', { name: 'Request types' })).toHaveAttribute('aria-current', 'page')
 
@@ -137,16 +140,18 @@ describe('Request types inside the Settings layout', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Request types' })).toBeInTheDocument()
   })
 
-  it('looks the same in the Agent and Admin views; only the sidebar changes', async () => {
-    const user = userEvent.setup()
+  it('shows the page to a Team Leader, who may view Settings', async () => {
+    mockApi(signedInAs('team_lead'))
     renderWithProviders(<App />, { route: '/admin/settings/request-types' })
-    const tableBefore = screen.getByRole('table').innerHTML
 
-    await user.click(screen.getByRole('button', { name: 'Agent' }))
-    expect(screen.getByRole('heading', { level: 1, name: 'Request types' })).toBeInTheDocument()
-    expect(screen.getByRole('table').innerHTML).toBe(tableBefore)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Request types' })).toBeInTheDocument()
+  })
 
-    await user.click(screen.getByRole('button', { name: 'Admin' }))
-    expect(screen.getByRole('table').innerHTML).toBe(tableBefore)
+  it('shows an Agent an access message instead of the page', async () => {
+    mockApi(signedInAs('agent'))
+    renderWithProviders(<App />, { route: '/admin/settings/request-types' })
+
+    expect(await screen.findByText('You don’t have access to this page')).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 })

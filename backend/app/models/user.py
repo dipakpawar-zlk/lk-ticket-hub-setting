@@ -22,7 +22,7 @@ class UserStatus(StrEnum):
     DEACTIVATED = "deactivated"  # shown as "Disabled" in the app
 
 
-def _enum_column(enum_type: type[StrEnum], name: str) -> Enum:
+def enum_column(enum_type: type[StrEnum], name: str) -> Enum:
     # Stored as text with a CHECK constraint. That is easy to extend in a migration, unlike a
     # native PostgreSQL enum, and it works the same on SQLite for unit tests.
     return Enum(
@@ -47,11 +47,11 @@ class User(Base):
     email: Mapped[str] = mapped_column(String, index=True)
     full_name: Mapped[str] = mapped_column(String)
     zoho_profile_name: Mapped[str | None] = mapped_column(String)
-    suggested_role: Mapped[Role | None] = mapped_column(_enum_column(Role, "user_suggested_role"))
+    suggested_role: Mapped[Role | None] = mapped_column(enum_column(Role, "user_suggested_role"))
     # Set by an admin. None until the user is approved. The server reads this on every request.
-    role: Mapped[Role | None] = mapped_column(_enum_column(Role, "user_role"))
+    role: Mapped[Role | None] = mapped_column(enum_column(Role, "user_role"))
     status: Mapped[UserStatus] = mapped_column(
-        _enum_column(UserStatus, "user_status"), default=UserStatus.PENDING
+        enum_column(UserStatus, "user_status"), default=UserStatus.PENDING
     )
     approved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

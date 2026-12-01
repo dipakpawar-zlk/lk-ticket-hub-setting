@@ -5,6 +5,7 @@ Every model inherits from `Base`, so Alembic can discover all tables for migrati
 
 from app.models.audit_log import AuditLog
 from app.models.base import Base
+from app.models.invite import Invite, InviteStatus
 from app.models.user import Role, User, UserStatus
 
-__all__ = ["AuditLog", "Base", "Role", "User", "UserStatus"]
+__all__ = ["AuditLog", "Base", "Invite", "InviteStatus", "Role", "User", "UserStatus"]

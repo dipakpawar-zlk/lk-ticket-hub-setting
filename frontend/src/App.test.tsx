@@ -4,13 +4,18 @@ import { Link, useNavigate } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from './App'
+import { apiError, EMPTY_PAGE, meFor, mockApi, signedInAs } from './test/mockApi'
 import { renderWithProviders } from './test/render'
 
 beforeEach(() => {
   // The Settings layout scrolls to the top on a page change, and jsdom does not implement scrolling.
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-  // System status calls the backend, which does not exist in a test.
-  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+  // There is no backend in a test: a signed-in Main Admin and empty lists answer the Settings calls,
+  // and anything else (System status) can't be reached, as before.
+  mockApi(
+    { ...signedInAs('admin'), 'GET /admin/users': EMPTY_PAGE, 'GET /admin/invites': EMPTY_PAGE },
+    { unknown: 'network_error' },
+  )
 })
 
 const previewStrip = () => screen.queryByText(/Preview for approval/)
@@ -51,10 +56,10 @@ describe('the Settings layout', () => {
     ['/admin/settings/request-types', 'Request types'],
     ['/admin/settings/request-types/edit', 'Request type: Name change'],
     ['/admin/settings/sla-hours', 'SLA & hours'],
-  ])('shows %s in the Settings layout', (route, title) => {
+  ])('shows %s in the Settings layout', async (route, title) => {
     renderWithProviders(<App />, { route })
 
-    expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument()
     expect(previewStrip()).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument()
     // The current layout's header is not there.
@@ -86,20 +91,53 @@ describe('the Settings layout', () => {
     },
   )
 
-  it('opens /admin/settings/users/ (with a closing slash) in the Settings layout', () => {
+  it('opens /admin/settings/users/ (with a closing slash) in the Settings layout', async () => {
     renderWithProviders(<App />, { route: '/admin/settings/users/' })
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Users' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Users' })).toBeInTheDocument()
     expect(previewStrip()).toBeInTheDocument()
+  })
+
+  it('takes the access away at once when the server says the signed-in role has changed', async () => {
+    const user = userEvent.setup()
+    const priya = {
+      id: 'p1',
+      email: 'priya@zlk.com',
+      name: 'Priya',
+      role: 'agent',
+      suggested_role: null,
+      status: 'active',
+      is_me: false,
+    }
+    const routes = {
+      ...signedInAs('admin'),
+      'GET /admin/users': { body: { items: [priya], total: 1, page: 1, page_size: 200 } },
+      'GET /admin/invites': EMPTY_PAGE,
+      'PATCH /admin/users/p1': apiError(403, 'permission_denied', 'Your role doesn’t allow this action.'),
+    }
+    mockApi(routes)
+    renderWithProviders(<App />, { route: '/admin/settings/users' })
+    await screen.findByText('priya@zlk.com')
+
+    // Meanwhile another admin has made this user an Agent. Their next change is refused (403) ...
+    Object.assign(routes, { 'GET /me': meFor('agent') })
+    await user.click(screen.getByRole('button', { name: 'Disable' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Disable' }))
+
+    // ... and the page and menu follow the new role without a reload.
+    expect(await screen.findByText('You don’t have access to this page')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Users' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Settings/ })).not.toBeInTheDocument()
   })
 
   it('moves between the new pages and stays in the Settings layout', async () => {
     const user = userEvent.setup()
     renderWithProviders(<App />, { route: '/admin/settings/users' })
+    await screen.findByRole('heading', { level: 1, name: 'Users' })
 
     await user.click(within(screen.getByTestId('nav-subs')).getByRole('link', { name: 'SLA & hours' }))
 
-    expect(screen.getByRole('heading', { level: 1, name: 'SLA & hours' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'SLA & hours' })).toBeInTheDocument()
     expect(previewStrip()).toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 1, name: 'LK Ticket Hub' })).not.toBeInTheDocument()
   })
@@ -123,7 +161,7 @@ describe('moving between System status and Settings', () => {
     const user = userEvent.setup()
     renderWithProviders(<App />, { route: '/admin/settings/roles' })
 
-    await user.click(screen.getByRole('link', { name: '← System status' }))
+    await user.click(await screen.findByRole('link', { name: '← System status' }))
     expect(await systemStatusHeading()).toBeInTheDocument()
     expect(previewStrip()).not.toBeInTheDocument()
 
@@ -132,9 +170,12 @@ describe('moving between System status and Settings', () => {
     expect(previewStrip()).toBeInTheDocument()
   })
 
-  it('shows the link on a deeper Settings page too', () => {
+  it('shows the link on a deeper Settings page too', async () => {
     renderWithProviders(<App />, { route: '/admin/settings/sla-hours' })
-    expect(screen.getByRole('link', { name: '← System status' })).toHaveAttribute('href', '/system-status')
+    expect(await screen.findByRole('link', { name: '← System status' })).toHaveAttribute(
+      'href',
+      '/system-status',
+    )
   })
 
   it('does not show the link on the System status page', () => {

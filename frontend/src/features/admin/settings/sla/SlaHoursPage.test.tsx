@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from '../../../../App'
+import { mockApi, signedInAs } from '../../../../test/mockApi'
 import { renderWithProviders } from '../../../../test/render'
 import { ToastProvider } from '../ui'
 import { SlaHoursPage } from './SlaHoursPage'
@@ -126,32 +127,32 @@ describe('SlaHoursPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
-    expect(screen.getByRole('status')).toHaveTextContent('Saved. New due times use these hours.')
+    expect(screen.getByRole('status')).toHaveTextContent('Not saved: saving SLA settings is not built yet.')
   })
 })
 
 describe('SLA & hours inside the Settings layout', () => {
-  it('opens at /admin/settings/sla-hours with SLA & hours highlighted in the sidebar', () => {
+  it('opens at /admin/settings/sla-hours with SLA & hours highlighted in the sidebar', async () => {
+    mockApi(signedInAs('admin'))
     renderWithProviders(<App />, { route: '/admin/settings/sla-hours' })
 
-    expect(screen.getByRole('heading', { level: 1, name: 'SLA & hours' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'SLA & hours' })).toBeInTheDocument()
     const subs = within(screen.getByTestId('nav-subs'))
     expect(subs.getByRole('link', { name: 'SLA & hours' })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('looks the same in the Agent and Admin views; only the sidebar changes', async () => {
-    const user = userEvent.setup()
+  it('shows the page to a Team Leader, who may view Settings', async () => {
+    mockApi(signedInAs('team_lead'))
     renderWithProviders(<App />, { route: '/admin/settings/sla-hours' })
-    // The white card around the form: the Save button sits in a <div> inside it.
-    const formCard = () => screen.getByRole('button', { name: 'Save' }).parentElement?.parentElement
-    const formBefore = formCard()?.innerHTML
-    expect(formBefore).toContain('Business days')
 
-    await user.click(screen.getByRole('button', { name: 'Agent' }))
-    expect(screen.getByRole('heading', { level: 1, name: 'SLA & hours' })).toBeInTheDocument()
-    expect(formCard()?.innerHTML).toBe(formBefore)
+    expect(await screen.findByRole('heading', { level: 1, name: 'SLA & hours' })).toBeInTheDocument()
+  })
 
-    await user.click(screen.getByRole('button', { name: 'Admin' }))
-    expect(formCard()?.innerHTML).toBe(formBefore)
+  it('shows an Agent an access message instead of the page', async () => {
+    mockApi(signedInAs('agent'))
+    renderWithProviders(<App />, { route: '/admin/settings/sla-hours' })
+
+    expect(await screen.findByText('You don’t have access to this page')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
   })
 })

@@ -73,4 +73,5 @@ def build_app(factory: sessionmaker[Session]) -> tuple[FastAPI, SignedIn]:
 
 def client_for(factory: sessionmaker[Session]) -> tuple[TestClient, SignedIn]:
     app, who = build_app(factory)
-    return TestClient(app, raise_server_exceptions=False), who
+    headers = {"X-Requested-With": "lk-ticket-hub"}  # what the real frontend sends on every call
+    return TestClient(app, raise_server_exceptions=False, headers=headers), who

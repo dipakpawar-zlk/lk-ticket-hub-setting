@@ -56,7 +56,7 @@ export function SlaHoursPage() {
           </span>
         </Field>
         <div>
-          <Button variant="primary" onClick={() => toast('Saved. New due times use these hours.')}>
+          <Button variant="primary" onClick={() => toast('Not saved: saving SLA settings is not built yet.')}>
             Save
           </Button>
         </div>

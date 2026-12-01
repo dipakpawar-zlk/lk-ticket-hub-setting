@@ -36,7 +36,7 @@
 | GET | `/auth/login` | public | Redirect to Zoho sign-in |
 | GET | `/auth/callback` | public | Zoho returns here. Creates the session, then redirects to the app |
 | POST | `/auth/logout` | * | End the session |
-| GET | `/me` | signed-in (incl. pending) | `{ id, name, email, role, status }` |
+| GET | `/me` | signed-in (incl. pending) | `{ id, name, email, role, role_label, status, permissions }`. `permissions` lists what the user's current role may do (empty unless the user is active). The frontend uses it only to decide what to show |
 
 ## Leads (Zoho passthrough, B1 and C3)
 
@@ -85,8 +85,8 @@
 
 | Method | Path | Who | Purpose |
 |---|---|---|---|
-| GET | `/admin/users?status=` | D | Users, including pending ones with their suggested role |
-| PATCH | `/admin/users/{id}` | D | `{ role?, status? }`: approve, change the role, or deactivate |
+| GET | `/admin/users?q=&status=&role=` | D | Users, pending first, with their suggested role. `q` matches email, name, role or status |
+| PATCH | `/admin/users/{id}` | D | `{ role?, status? }`. Approve = `{ role, status: "active" }` on a pending user. Also changes a role, or sets `deactivated` / `active`. Refused for your own account (403 `cannot_change_self`) and for the last active admin (409 `last_admin`) |
 | GET / PUT | `/admin/profile-role-map` | D | The Zoho profile → suggested role table |
 | GET | `/admin/zoho/lead-fields` | D | Lead field metadata (API name, label, type, read-only, picklist values), cached |
 | GET | `/admin/request-types` | T D | All types, including inactive ones and drafts |

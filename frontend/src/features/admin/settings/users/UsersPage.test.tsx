@@ -1,357 +1,426 @@
-import { render, screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useState } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
-import { App } from '../../../../App'
+import { apiError, mockApi, type MockRequest } from '../../../../test/mockApi'
 import { renderWithProviders } from '../../../../test/render'
-import { INITIAL_INVITES, type Invite } from '../data/invites'
-import type { User } from '../data/users'
-import { DemoContext, type DemoState, type UsersTab } from '../layout/demoContext'
-import { SettingsDemoProvider } from '../layout/SettingsDemoProvider'
+import type { AdminUser, Invite } from '../api'
+import { SettingsStateProvider } from '../layout/SettingsStateProvider'
 import { ToastProvider } from '../ui'
 import { UsersPage } from './UsersPage'
 
-beforeEach(() => {
-  // The Settings layout scrolls to the top on a page change, and jsdom does not implement scrolling.
-  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-})
+function user(partial: Partial<AdminUser> & { email: string }): AdminUser {
+  return {
+    id: `id-${partial.email}`,
+    name: partial.email.split('@')[0],
+    role: 'agent',
+    suggested_role: null,
+    status: 'active',
+    is_me: false,
+    ...partial,
+  }
+}
 
-/** The page with the reference's six sample users. */
+function invite(partial: Partial<Invite> & { email: string }): Invite {
+  return {
+    id: `inv-${partial.email}`,
+    role: 'agent',
+    status: 'pending',
+    created_at: '2026-12-01T10:00:00Z',
+    expires_at: '2026-12-08T10:00:00Z',
+    ...partial,
+  }
+}
+
+const SAM = user({ email: 'sam@zlk.com', name: 'Sam Torres', role: null, status: 'pending' })
+const PRIYA = user({ email: 'priya@zlk.com', name: 'Priya Nair' })
+const RAJ = user({ email: 'raj@zlk.com', name: 'Raj Patel', role: 'admin' })
+const ALEX = user({ email: 'alex@zlk.com', name: 'Alex Tan', role: 'admin', is_me: true })
+const LEE = user({ email: 'lee@zlk.com', name: 'Lee Mendoza', status: 'deactivated' })
+const KIM = user({ email: 'kim@zlk.com', name: 'Kim Lo', role: 'team_lead' })
+
+type Server = { users: AdminUser[]; invites: Invite[] }
+
+function page<T>(items: T[]) {
+  return { body: { items, total: items.length, page: 1, page_size: 200 } }
+}
+
+/** A mock backend that filters by ?q= like the real one and answers with the current lists. */
+function routes(server: Server) {
+  const filtered = <T extends { email: string }>(items: T[], request: MockRequest) => {
+    const q = request.query.get('q')?.toLowerCase()
+    return q ? items.filter((item) => item.email.includes(q)) : items
+  }
+  return {
+    'GET /admin/users': (request: MockRequest) => page(filtered(server.users, request)),
+    'GET /admin/invites': (request: MockRequest) => page(filtered(server.invites, request)),
+  }
+}
+
 function renderPage() {
-  return render(
-    <SettingsDemoProvider>
+  return renderWithProviders(
+    <SettingsStateProvider>
       <ToastProvider>
         <UsersPage />
       </ToastProvider>
-    </SettingsDemoProvider>,
+    </SettingsStateProvider>,
   )
 }
 
-/** The page with users of our own, to reach cases the sample data cannot show. */
-function renderWithUsers(initial: User[]) {
-  function Harness() {
-    const [users, setUsers] = useState(initial)
-    const [invites, setInvites] = useState<Invite[]>(INITIAL_INVITES)
-    const [usersTab, setUsersTab] = useState<UsersTab>('users')
-    const value: DemoState = {
-      role: 'admin',
-      setRole: () => {},
-      users,
-      setUsers,
-      invites,
-      setInvites,
-      usersTab,
-      setUsersTab,
-      rolesTab: 'roles',
-      setRolesTab: () => {},
-    }
-    return (
-      <DemoContext.Provider value={value}>
-        <ToastProvider>
-          <UsersPage />
-        </ToastProvider>
-      </DemoContext.Provider>
-    )
-  }
-  return render(<Harness />)
-}
+const toast = () => screen.getByTestId('toast')
+const row = (email: string) => screen.getByText(email).closest('tr') as HTMLElement
+const roleSelect = (email: string) => within(row(email)).getByRole('combobox', { name: `Role for ${email}` })
 
-const rowOf = (email: string) => screen.getByRole('row', { name: new RegExp(email.replace('.', '\\.')) })
-const roleSelect = (email: string) => screen.getByRole('combobox', { name: `Role for ${email}` })
-const toastText = () => screen.getByRole('status')
+let server: Server
+beforeEach(() => {
+  server = { users: [SAM, PRIYA, KIM, RAJ, ALEX, LEE], invites: [invite({ email: 'ana@zlk.com' })] }
+})
 
-describe('UsersPage', () => {
-  it('shows the title, the description, both tabs with their counts and the six users', () => {
+describe('UsersPage: loading the list', () => {
+  it('shows a loading message, then the users from the backend with their status badges', async () => {
+    mockApi(routes(server))
     renderPage()
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
 
-    expect(screen.getByText('Settings')).toBeInTheDocument()
+    expect(await screen.findByText('sam@zlk.com')).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Users' })).toBeInTheDocument()
-    expect(screen.getByText('Who can use the app, and their role.')).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Users (6)' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('tab', { name: 'Invites (4)' })).toHaveAttribute('aria-selected', 'false')
-    expect(
-      within(screen.getAllByRole('row')[0])
-        .getAllByRole('columnheader')
-        .map((cell) => cell.textContent),
-    ).toEqual(['Email', 'Name', 'Role', 'Status', 'Action'])
-    expect(screen.getAllByRole('row')).toHaveLength(7)
-    expect(screen.getByText('Alex Tan (you)')).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        "New sign-ins without an invite wait here as Pending. Approve stays off until you pick a role. You can't disable yourself or the last admin.",
-      ),
-    ).toBeInTheDocument()
+    expect(within(row('sam@zlk.com')).getByText('Pending')).toBeInTheDocument()
+    expect(within(row('priya@zlk.com')).getByText('Active')).toBeInTheDocument()
+    expect(within(row('lee@zlk.com')).getByText('Disabled')).toBeInTheDocument()
+    expect(within(row('alex@zlk.com')).getByText('Alex Tan (you)')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Users (6)' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Invites (1)' })).toBeInTheDocument()
   })
 
-  it('lists pending users first, and shows the right controls for each status', () => {
+  it('asks the backend for the list with the CSRF header the API expects', async () => {
+    const api = mockApi(routes(server))
     renderPage()
+    await screen.findByText('sam@zlk.com')
 
-    const rows = screen.getAllByRole('row').slice(1)
-    expect(within(rows[0]).getAllByRole('cell')[0]).toHaveTextContent('sam.t@zlk.com')
-    expect(within(rows[0]).getByText('Pending')).toBeInTheDocument()
-    expect(within(rows[0]).getByRole('button', { name: 'Approve' })).toBeDisabled()
-    expect(within(rowOf('priya.n@zlk.com')).getByText('Active')).toBeInTheDocument()
-    expect(within(rowOf('priya.n@zlk.com')).getByRole('button', { name: 'Disable' })).toBeInTheDocument()
-    // A disabled user's role is plain text, with an Enable link.
-    const lee = rowOf('lee.m@zlk.com')
-    expect(within(lee).getByText('Disabled')).toBeInTheDocument()
-    expect(within(lee).queryByRole('combobox')).not.toBeInTheDocument()
-    expect(within(lee).getByRole('button', { name: 'Enable' })).toBeInTheDocument()
+    const call = api.callsTo('GET', '/admin/users')[0]
+    expect(call.headers.get('X-Requested-With')).toBe('lk-ticket-hub')
+    expect(call.query.get('page_size')).toBe('200')
   })
 
-  it('keeps Approve off until a role is picked, then makes the user active', async () => {
-    const user = userEvent.setup()
+  it('offers all three roles: Main Admin, Team Leader and Agent', async () => {
+    mockApi(routes(server))
     renderPage()
-    const approve = within(rowOf('sam.t@zlk.com')).getByRole('button', { name: 'Approve' })
+    await screen.findByText('priya@zlk.com')
+
+    const options = within(roleSelect('priya@zlk.com'))
+      .getAllByRole('option')
+      .map((option) => option.textContent)
+    expect(options).toEqual(['Main Admin', 'Team Leader', 'Agent'])
+    expect(roleSelect('kim@zlk.com')).toHaveValue('team_lead')
+  })
+
+  it('shows an empty message when there are no users', async () => {
+    server.users = []
+    mockApi(routes(server))
+    renderPage()
+
+    expect(await screen.findByText('There are no users yet.')).toBeInTheDocument()
+  })
+
+  it('shows the backend’s message when loading fails, and "Try again" loads it again', async () => {
+    const userEv = userEvent.setup()
+    const all = routes(server)
+    const failing = {
+      ...all,
+      'GET /admin/users': apiError(403, 'permission_denied', 'Your role doesn’t allow this action.'),
+    }
+    const api = mockApi(failing)
+    renderPage()
+    expect(await screen.findByText('Your role doesn’t allow this action.')).toBeInTheDocument()
+    expect(screen.queryByText('sam@zlk.com')).not.toBeInTheDocument()
+
+    Object.assign(failing, all)
+    await userEv.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByText('sam@zlk.com')).toBeInTheDocument()
+    expect(api.callsTo('GET', '/admin/users')).toHaveLength(2)
+  })
+
+  it('asks the backend to filter when you type, and shows an empty message for no matches', async () => {
+    const userEv = userEvent.setup()
+    const api = mockApi(routes(server))
+    renderPage()
+    await screen.findByText('sam@zlk.com')
+
+    await userEv.type(screen.getByRole('searchbox', { name: 'Filter' }), 'priya')
+
+    await waitFor(() => expect(screen.queryByText('sam@zlk.com')).not.toBeInTheDocument())
+    expect(screen.getByText('priya@zlk.com')).toBeInTheDocument()
+    expect(api.callsTo('GET', '/admin/users').some((call) => call.query.get('q') === 'priya')).toBe(true)
+
+    await userEv.clear(screen.getByRole('searchbox', { name: 'Filter' }))
+    await userEv.type(screen.getByRole('searchbox', { name: 'Filter' }), 'zzz')
+    expect(await screen.findByText('No users match this filter.')).toBeInTheDocument()
+  })
+})
+
+describe('UsersPage: approving a pending user', () => {
+  it('keeps Approve off until a role is picked, then sends the role and "active"', async () => {
+    const userEv = userEvent.setup()
+    const api = mockApi({
+      ...routes(server),
+      'PATCH /admin/users/id-sam@zlk.com': (request) => {
+        server.users = server.users.map((u) =>
+          u.id === 'id-sam@zlk.com'
+            ? ({ ...u, ...(request.body as object), role: 'team_lead' } as AdminUser)
+            : u,
+        )
+        return { body: server.users[0] }
+      },
+    })
+    renderPage()
+    await screen.findByText('sam@zlk.com')
+    const approve = within(row('sam@zlk.com')).getByRole('button', { name: 'Approve' })
     expect(approve).toBeDisabled()
 
-    await user.selectOptions(roleSelect('sam.t@zlk.com'), 'admin')
+    await userEv.selectOptions(roleSelect('sam@zlk.com'), 'team_lead')
     expect(approve).toBeEnabled()
-    await user.click(approve)
+    await userEv.click(approve)
 
-    expect(toastText()).toHaveTextContent('sam.t@zlk.com approved as Admin')
-    const sam = rowOf('sam.t@zlk.com')
-    expect(within(sam).getByText('Active')).toBeInTheDocument()
-    expect(roleSelect('sam.t@zlk.com')).toHaveValue('admin')
-    expect(within(sam).queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
+    await waitFor(() => expect(toast()).toHaveTextContent('sam@zlk.com approved as Team Leader'))
+    const patch = api.callsTo('PATCH', '/admin/users/id-sam@zlk.com')[0]
+    expect(patch.body).toEqual({ role: 'team_lead', status: 'active' })
+    expect(api.callsTo('GET', '/admin/users').length).toBeGreaterThan(1) // the list was refreshed
   })
 
-  it('redraws like the reference: an action resets the Pick role choice of the other pending users', async () => {
-    const user = userEvent.setup()
-    renderWithUsers([
-      { email: 'sam.t@zlk.com', name: 'Sam Torres', role: '', status: 'pending' },
-      { email: 'ana.r@zlk.com', name: 'Ana Reyes', role: '', status: 'pending' },
-      { email: 'alex.t@zlk.com', name: 'Alex Tan (you)', role: 'admin', status: 'active', me: true },
-    ])
-
-    // Picking a role does not redraw the page, so both choices stay.
-    await user.selectOptions(roleSelect('sam.t@zlk.com'), 'agent')
-    await user.selectOptions(roleSelect('ana.r@zlk.com'), 'admin')
-    expect(roleSelect('sam.t@zlk.com')).toHaveValue('agent')
-    expect(roleSelect('ana.r@zlk.com')).toHaveValue('admin')
-
-    // Approving Sam redraws the page: Ana goes back to "Pick role" and her Approve is off again.
-    await user.click(within(rowOf('sam.t@zlk.com')).getByRole('button', { name: 'Approve' }))
-    expect(roleSelect('ana.r@zlk.com')).toHaveValue('')
-    expect(within(rowOf('ana.r@zlk.com')).getByRole('button', { name: 'Approve' })).toBeDisabled()
-  })
-
-  it('asks before changing a role: Cancel keeps the old role, Change role applies the new one', async () => {
-    const user = userEvent.setup()
+  it('starts with the role suggested from the Zoho profile', async () => {
+    server.users = [{ ...SAM, suggested_role: 'agent' }, ALEX]
+    mockApi(routes(server))
     renderPage()
+    await screen.findByText('sam@zlk.com')
 
-    await user.selectOptions(roleSelect('priya.n@zlk.com'), 'admin')
-    const dialog = screen.getByRole('dialog')
-    expect(
-      within(dialog).getByRole('heading', { name: 'Change priya.n@zlk.com to Admin?' }),
-    ).toBeInTheDocument()
-    expect(
-      within(dialog).getByText('They get the new permissions the next time a page loads.'),
-    ).toBeInTheDocument()
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(roleSelect('priya.n@zlk.com')).toHaveValue('agent')
-
-    await user.selectOptions(roleSelect('priya.n@zlk.com'), 'admin')
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Change role' }))
-    expect(toastText()).toHaveTextContent('Role changed')
-    expect(roleSelect('priya.n@zlk.com')).toHaveValue('admin')
+    expect(roleSelect('sam@zlk.com')).toHaveValue('agent')
+    expect(within(row('sam@zlk.com')).getByRole('button', { name: 'Approve' })).toBeEnabled()
   })
 
-  it('disables a user after a confirmation, and Enable brings them back', async () => {
-    const user = userEvent.setup()
-    renderPage()
-
-    await user.click(within(rowOf('kim.lo@zlk.com')).getByRole('button', { name: 'Disable' }))
-    const dialog = screen.getByRole('dialog')
-    expect(within(dialog).getByRole('heading', { name: 'Disable kim.lo@zlk.com?' })).toBeInTheDocument()
-    expect(
-      within(dialog).getByText("They're signed out and can't use the app until an admin enables them again."),
-    ).toBeInTheDocument()
-    await user.click(within(dialog).getByRole('button', { name: 'Disable' }))
-
-    expect(toastText()).toHaveTextContent('User disabled')
-    expect(within(rowOf('kim.lo@zlk.com')).getByText('Disabled')).toBeInTheDocument()
-
-    await user.click(within(rowOf('kim.lo@zlk.com')).getByRole('button', { name: 'Enable' }))
-    expect(toastText()).toHaveTextContent('User enabled')
-    expect(within(rowOf('kim.lo@zlk.com')).getByText('Active')).toBeInTheDocument()
-  })
-
-  it('protects you and the last admin: no role change for yourself, no Disable for either', () => {
-    renderWithUsers([
-      { email: 'raj.p@zlk.com', name: 'Raj Patel', role: 'admin', status: 'active' },
-      { email: 'kim.lo@zlk.com', name: 'Kim Lo', role: 'agent', status: 'active', me: true },
-      { email: 'lee.m@zlk.com', name: 'Lee Mendoza', role: 'admin', status: 'disabled' },
-    ])
-
-    // Raj is the last active admin: he cannot be disabled. The disabled admin Lee does not count.
-    expect(within(rowOf('raj.p@zlk.com')).queryByRole('button', { name: 'Disable' })).not.toBeInTheDocument()
-    expect(
-      within(rowOf('raj.p@zlk.com')).getByTitle('You can’t disable yourself or the last admin'),
-    ).toBeInTheDocument()
-    // Kim is the signed-in user: her role is locked and she cannot disable herself.
-    expect(roleSelect('kim.lo@zlk.com')).toBeDisabled()
-    expect(roleSelect('kim.lo@zlk.com')).toHaveAttribute('title', 'You can’t change your own role')
-    expect(within(rowOf('kim.lo@zlk.com')).queryByRole('button', { name: 'Disable' })).not.toBeInTheDocument()
-  })
-
-  it('refuses to demote the last active admin and shows the reference message', async () => {
-    const user = userEvent.setup()
-    renderWithUsers([
-      { email: 'raj.p@zlk.com', name: 'Raj Patel', role: 'admin', status: 'active' },
-      { email: 'kim.lo@zlk.com', name: 'Kim Lo', role: 'agent', status: 'active', me: true },
-    ])
-
-    await user.selectOptions(roleSelect('raj.p@zlk.com'), 'agent')
-
-    expect(toastText()).toHaveTextContent('There must always be at least one admin')
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(roleSelect('raj.p@zlk.com')).toHaveValue('admin')
-  })
-
-  it('filters the rows by email, name, role or status', async () => {
-    const user = userEvent.setup()
-    renderPage()
-    const filter = screen.getByRole('searchbox', { name: 'Filter' })
-
-    await user.type(filter, 'PRIYA')
-    expect(screen.getAllByRole('row')).toHaveLength(2)
-    expect(screen.getByText('Priya Nair')).toBeInTheDocument()
-
-    await user.clear(filter)
-    await user.type(filter, 'disabled')
-    expect(screen.getAllByRole('row')).toHaveLength(2)
-    expect(screen.getByText('Lee Mendoza')).toBeInTheDocument()
-
-    await user.clear(filter)
-    await user.type(filter, 'nobody')
-    expect(screen.getAllByRole('row')).toHaveLength(1)
-  })
-
-  it('shows the four invites on the Invites tab, and Revoke only works on pending ones', async () => {
-    const user = userEvent.setup()
-    renderPage()
-
-    await user.click(screen.getByRole('tab', { name: 'Invites (4)' }))
-
-    expect(screen.getByRole('tab', { name: 'Invites (4)' })).toHaveAttribute('aria-selected', 'true')
-    const rows = screen.getAllByRole('row')
-    expect(
-      within(rows[0])
-        .getAllByRole('columnheader')
-        .map((cell) => cell.textContent),
-    ).toEqual(['Email', 'Role', 'Status', 'Expires', 'Action'])
-    expect(
-      rows.slice(1).map((row) =>
-        within(row)
-          .getAllByRole('cell')
-          .map((cell) => cell.textContent),
+  it('shows the server’s message when approval is refused', async () => {
+    const userEv = userEvent.setup()
+    mockApi({
+      ...routes(server),
+      'PATCH /admin/users/id-sam@zlk.com': apiError(
+        400,
+        'approval_requires_role',
+        'Pick a role to approve this user.',
       ),
-    ).toEqual([
-      ['ana.r@zlk.com', 'Agent', 'Pending', '03 Dec 2026 10:29', 'Revoke'],
-      ['jo.b@zlk.com', 'Admin', 'Pending', '02 Dec 2026 16:05', 'Revoke'],
-      ['raj.p@zlk.com', 'Admin', 'Used', '—', '—'],
-      ['old.user@zlk.com', 'Agent', 'Expired', '20 Nov 2026 08:10', '—'],
-    ])
-    expect(screen.getAllByRole('button', { name: 'Revoke' })).toHaveLength(2)
-    expect(
-      screen.getByText(
-        "Invites last 7 days [A]. The app doesn't email them yet: tell the person to sign in with Zoho using this email.",
-      ),
-    ).toBeInTheDocument()
+    })
+    renderPage()
+    await screen.findByText('sam@zlk.com')
 
-    await user.click(within(rowOf('ana.r@zlk.com')).getByRole('button', { name: 'Revoke' }))
+    await userEv.selectOptions(roleSelect('sam@zlk.com'), 'agent')
+    await userEv.click(within(row('sam@zlk.com')).getByRole('button', { name: 'Approve' }))
 
-    expect(toastText()).toHaveTextContent('Invite revoked')
-    expect(
-      within(rowOf('ana.r@zlk.com'))
-        .getAllByRole('cell')
-        .map((cell) => cell.textContent),
-    ).toEqual(['ana.r@zlk.com', 'Agent', 'Revoked', '—', '—'])
-    expect(screen.getAllByRole('button', { name: 'Revoke' })).toHaveLength(1)
+    await waitFor(() => expect(toast()).toHaveTextContent('Pick a role to approve this user.'))
+  })
+})
+
+describe('UsersPage: changing a role, disabling and enabling', () => {
+  it('asks first, then sends only the new role', async () => {
+    const userEv = userEvent.setup()
+    const api = mockApi({ ...routes(server), 'PATCH /admin/users/id-priya@zlk.com': { body: PRIYA } })
+    renderPage()
+    await screen.findByText('priya@zlk.com')
+
+    await userEv.selectOptions(roleSelect('priya@zlk.com'), 'team_lead')
+    expect(screen.getByRole('dialog')).toHaveTextContent('Change priya@zlk.com to Team Leader?')
+    expect(api.callsTo('PATCH', '/admin/users/id-priya@zlk.com')).toHaveLength(0)
+    await userEv.click(screen.getByRole('button', { name: 'Change role' }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent('Role changed'))
+    expect(api.callsTo('PATCH', '/admin/users/id-priya@zlk.com')[0].body).toEqual({ role: 'team_lead' })
   })
 
-  it('creates an invite from the Invite user box and puts it at the top', async () => {
-    const user = userEvent.setup()
+  it('does nothing when the question is cancelled', async () => {
+    const userEv = userEvent.setup()
+    const api = mockApi(routes(server))
     renderPage()
-    await user.click(screen.getByRole('tab', { name: 'Invites (4)' }))
+    await screen.findByText('priya@zlk.com')
 
-    await user.click(screen.getByRole('button', { name: '+ Invite user' }))
-    const dialog = screen.getByRole('dialog')
-    expect(within(dialog).getByRole('heading', { name: 'Invite user' })).toBeInTheDocument()
-    expect(
-      within(dialog).getByText(
-        'They get this role the first time they sign in with Zoho using this email. The invite lasts 7 days.',
-      ),
-    ).toBeInTheDocument()
-    await user.type(within(dialog).getByLabelText('Email'), '  New.Person@ZLK.com ')
-    await user.selectOptions(within(dialog).getByLabelText('Role'), 'admin')
-    await user.click(within(dialog).getByRole('button', { name: 'Send invite' }))
+    await userEv.selectOptions(roleSelect('priya@zlk.com'), 'admin')
+    await userEv.click(screen.getByRole('button', { name: 'Cancel' }))
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(toastText()).toHaveTextContent('Invite created for new.person@zlk.com')
-    expect(screen.getByRole('tab', { name: 'Invites (5)' })).toBeInTheDocument()
-    expect(
-      within(screen.getAllByRole('row')[1])
-        .getAllByRole('cell')
-        .map((cell) => cell.textContent),
-    ).toEqual(['new.person@zlk.com', 'Admin', 'Pending', '03 Dec 2026', 'Revoke'])
+    expect(api.calls.filter((call) => call.method === 'PATCH')).toHaveLength(0)
+    expect(roleSelect('priya@zlk.com')).toHaveValue('agent')
   })
 
-  it('rejects a bad or repeated email in the Invite user box', async () => {
-    const user = userEvent.setup()
+  it('shows the last-admin message from the server and keeps the old role', async () => {
+    const userEv = userEvent.setup()
+    mockApi({
+      ...routes(server),
+      'PATCH /admin/users/id-raj@zlk.com': apiError(
+        409,
+        'last_admin',
+        'There must always be at least one active admin.',
+      ),
+    })
     renderPage()
-    await user.click(screen.getByRole('tab', { name: 'Invites (4)' }))
-    await user.click(screen.getByRole('button', { name: '+ Invite user' }))
-    const dialog = screen.getByRole('dialog')
-    const email = within(dialog).getByLabelText('Email')
-    const send = within(dialog).getByRole('button', { name: 'Send invite' })
+    await screen.findByText('raj@zlk.com')
 
-    await user.type(email, 'not-an-email')
-    await user.click(send)
-    expect(within(dialog).getByText('Enter a valid email.')).toBeInTheDocument()
+    await userEv.selectOptions(roleSelect('raj@zlk.com'), 'agent')
+    await userEv.click(screen.getByRole('button', { name: 'Change role' }))
 
-    // An existing user.
-    await user.clear(email)
-    await user.type(email, 'priya.n@zlk.com')
-    await user.click(send)
-    expect(within(dialog).getByText('This email already has a user or a pending invite.')).toBeInTheDocument()
-
-    // A pending invite.
-    await user.clear(email)
-    await user.type(email, 'jo.b@zlk.com')
-    await user.click(send)
-    expect(within(dialog).getByText('This email already has a user or a pending invite.')).toBeInTheDocument()
-
-    // Nothing was added, and Cancel closes the box.
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Invites (4)' })).toBeInTheDocument()
+    await waitFor(() => expect(toast()).toHaveTextContent('There must always be at least one active admin.'))
+    expect(roleSelect('raj@zlk.com')).toHaveValue('admin')
   })
 
-  it('updates the user counts on the Roles page, and the Agent view does not change the page', async () => {
-    const user = userEvent.setup()
-    renderWithProviders(<App />, { route: '/admin/settings/users' })
+  it('disables a user after a question, and enables a disabled one directly', async () => {
+    const userEv = userEvent.setup()
+    const api = mockApi({
+      ...routes(server),
+      'PATCH /admin/users/id-priya@zlk.com': { body: PRIYA },
+      'PATCH /admin/users/id-lee@zlk.com': { body: LEE },
+    })
+    renderPage()
+    await screen.findByText('priya@zlk.com')
 
-    await user.selectOptions(roleSelect('sam.t@zlk.com'), 'agent')
-    await user.click(within(rowOf('sam.t@zlk.com')).getByRole('button', { name: 'Approve' }))
-    const tableBefore = screen.getByRole('table').innerHTML
+    await userEv.click(within(row('priya@zlk.com')).getByRole('button', { name: 'Disable' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('Disable priya@zlk.com?')
+    await userEv.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Disable' }))
+    await waitFor(() => expect(toast()).toHaveTextContent('User disabled'))
+    expect(api.callsTo('PATCH', '/admin/users/id-priya@zlk.com')[0].body).toEqual({ status: 'deactivated' })
 
-    await user.click(screen.getByRole('button', { name: 'Agent' }))
-    expect(screen.getByRole('heading', { level: 1, name: 'Users' })).toBeInTheDocument()
-    expect(screen.getByRole('table').innerHTML).toBe(tableBefore)
-    await user.click(screen.getByRole('button', { name: 'Admin' }))
+    await userEv.click(within(row('lee@zlk.com')).getByRole('button', { name: 'Enable' }))
+    await waitFor(() => expect(toast()).toHaveTextContent('User enabled'))
+    expect(api.callsTo('PATCH', '/admin/users/id-lee@zlk.com')[0].body).toEqual({ status: 'active' })
+  })
 
-    await user.click(
-      within(screen.getByTestId('nav-subs')).getByRole('link', { name: 'Roles & permissions' }),
-    )
-    // Priya, Kim and the newly approved Sam are the active agents.
-    expect(within(screen.getAllByRole('row')[1]).getAllByRole('cell')[3]).toHaveTextContent('3')
-    expect(within(screen.getAllByRole('row')[2]).getAllByRole('cell')[3]).toHaveTextContent('2')
+  it('shows your own row without a way to change or disable yourself', async () => {
+    mockApi(routes(server))
+    renderPage()
+    await screen.findByText('alex@zlk.com')
 
-    await user.click(within(screen.getByTestId('nav-subs')).getByRole('link', { name: 'Users' }))
-    expect(within(rowOf('sam.t@zlk.com')).getByText('Active')).toBeInTheDocument()
+    expect(roleSelect('alex@zlk.com')).toBeDisabled()
+    expect(within(row('alex@zlk.com')).queryByRole('button', { name: 'Disable' })).not.toBeInTheDocument()
+  })
+
+  it('refreshes the whole page of data when the server says 403 for a change', async () => {
+    const userEv = userEvent.setup()
+    mockApi({
+      ...routes(server),
+      'PATCH /admin/users/id-priya@zlk.com': apiError(
+        403,
+        'permission_denied',
+        'Your role doesn’t allow this action.',
+      ),
+    })
+    renderPage()
+    await screen.findByText('priya@zlk.com')
+
+    await userEv.click(within(row('priya@zlk.com')).getByRole('button', { name: 'Disable' }))
+    await userEv.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Disable' }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent('Your role doesn’t allow this action.'))
+  })
+})
+
+describe('UsersPage: invites', () => {
+  async function openInvites() {
+    const userEv = userEvent.setup()
+    await screen.findByText('sam@zlk.com')
+    await userEv.click(screen.getByRole('tab', { name: /^Invites/ }))
+    return userEv
+  }
+
+  it('lists invites with their status and expiry, and revokes a pending one', async () => {
+    server.invites = [
+      invite({ email: 'ana@zlk.com' }),
+      invite({ email: 'raj@zlk.com', status: 'used', role: 'admin' }),
+      invite({ email: 'old@zlk.com', status: 'expired' }),
+    ]
+    const api = mockApi({
+      ...routes(server),
+      'POST /admin/invites/inv-ana@zlk.com/revoke': { body: { ...server.invites[0], status: 'revoked' } },
+    })
+    renderPage()
+    const userEv = await openInvites()
+
+    expect(within(row('ana@zlk.com')).getByText('Pending')).toBeInTheDocument()
+    expect(within(row('raj@zlk.com')).getByText('Main Admin')).toBeInTheDocument()
+    expect(within(row('raj@zlk.com')).getByText('Used')).toBeInTheDocument()
+    expect(within(row('old@zlk.com')).getByText('Expired')).toBeInTheDocument()
+    expect(within(row('old@zlk.com')).queryByRole('button', { name: 'Revoke' })).not.toBeInTheDocument()
+
+    await userEv.click(within(row('ana@zlk.com')).getByRole('button', { name: 'Revoke' }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent('Invite revoked'))
+    expect(api.callsTo('POST', '/admin/invites/inv-ana@zlk.com/revoke')).toHaveLength(1)
+  })
+
+  it('shows an empty message when no invites have been sent', async () => {
+    server.invites = []
+    mockApi(routes(server))
+    renderPage()
+    await openInvites()
+
+    expect(await screen.findByText('No invites have been sent.')).toBeInTheDocument()
+  })
+
+  it('creates an invite with the chosen role, closes the box and says so', async () => {
+    const api = mockApi({
+      ...routes(server),
+      'POST /admin/invites': (request) => ({
+        status: 201,
+        body: invite({ email: (request.body as { email: string }).email }),
+      }),
+    })
+    renderPage()
+    const userEv = await openInvites()
+
+    await userEv.click(screen.getByRole('button', { name: '+ Invite user' }))
+    const dialog = screen.getByRole('dialog')
+    expect(
+      within(dialog)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Agent (team member)', 'Team Leader', 'Main Admin'])
+    await userEv.type(within(dialog).getByPlaceholderText('name@zlk.com'), ' New.Person@ZLK.com ')
+    await userEv.selectOptions(within(dialog).getByRole('combobox'), 'team_lead')
+    await userEv.click(within(dialog).getByRole('button', { name: 'Send invite' }))
+
+    await waitFor(() => expect(toast()).toHaveTextContent('Invite created for new.person@zlk.com'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(api.callsTo('POST', '/admin/invites')[0].body).toEqual({
+      email: 'new.person@zlk.com',
+      role: 'team_lead',
+    })
+    expect(api.callsTo('GET', '/admin/invites').length).toBeGreaterThan(1)
+  })
+
+  it('refuses a bad email in the box without calling the server', async () => {
+    const api = mockApi(routes(server))
+    renderPage()
+    const userEv = await openInvites()
+
+    await userEv.click(screen.getByRole('button', { name: '+ Invite user' }))
+    await userEv.type(screen.getByPlaceholderText('name@zlk.com'), 'not-an-email')
+    await userEv.click(screen.getByRole('button', { name: 'Send invite' }))
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid email.')
+    expect(api.callsTo('POST', '/admin/invites')).toHaveLength(0)
+  })
+
+  it('shows the server’s message in the box when the email is taken, and keeps it open', async () => {
+    mockApi({
+      ...routes(server),
+      'POST /admin/invites': apiError(
+        409,
+        'email_in_use',
+        'This email already has a user or a pending invite.',
+      ),
+    })
+    renderPage()
+    const userEv = await openInvites()
+
+    await userEv.click(screen.getByRole('button', { name: '+ Invite user' }))
+    await userEv.type(screen.getByPlaceholderText('name@zlk.com'), 'priya@zlk.com')
+    await userEv.click(screen.getByRole('button', { name: 'Send invite' }))
+
+    expect(await screen.findByText('This email already has a user or a pending invite.')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 })

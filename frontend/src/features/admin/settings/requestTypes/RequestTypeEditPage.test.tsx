@@ -131,8 +131,8 @@ describe('RequestTypeEditPage', () => {
 
   it.each([
     ['Preview agent form', 'Shows the agent form as agents will see it'],
-    ['Save draft', 'Draft saved'],
-    ['Publish v3', 'v3 published. New requests use it.'],
+    ['Save draft', 'Not saved: saving drafts is not built yet.'],
+    ['Publish v3', 'Not published: publishing is not built yet.'],
   ])('shows a message when you click %s', async (button, message) => {
     const user = userEvent.setup()
     renderPage()

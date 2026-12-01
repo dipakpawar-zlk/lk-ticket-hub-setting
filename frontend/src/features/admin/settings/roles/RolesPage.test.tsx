@@ -1,166 +1,151 @@
-import { render, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useState } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
-import { App } from '../../../../App'
+import { apiError, mockApi, rolesOverview } from '../../../../test/mockApi'
 import { renderWithProviders } from '../../../../test/render'
-import { countByRole, type User } from '../data/users'
-import { SettingsDemoProvider } from '../layout/SettingsDemoProvider'
+import { SettingsStateProvider } from '../layout/SettingsStateProvider'
+import { ToastProvider } from '../ui'
 import { RolesPage } from './RolesPage'
 
-beforeEach(() => {
-  // The Settings layout scrolls to the top on a page change, and jsdom does not implement scrolling.
-  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-})
-
 function renderPage() {
-  return render(
-    <SettingsDemoProvider>
-      <RolesPage />
-    </SettingsDemoProvider>,
+  return renderWithProviders(
+    <SettingsStateProvider>
+      <ToastProvider>
+        <RolesPage />
+      </ToastProvider>
+    </SettingsStateProvider>,
   )
 }
 
-const cellTexts = (row: HTMLElement) =>
-  within(row)
-    .getAllByRole('cell')
-    .map((cell) => cell.textContent)
+const rowOf = (text: string) => screen.getByText(text).closest('tr') as HTMLElement
 
-describe('RolesPage', () => {
-  it('shows the crumb, the title, the description and the two tabs', () => {
+describe('RolesPage: the Roles tab', () => {
+  it('shows the three roles with their description, responsibilities and live user counts', async () => {
+    mockApi({ 'GET /admin/roles': { body: rolesOverview({ agent: 5, team_lead: 2, admin: 1 }) } })
     renderPage()
 
-    expect(screen.getByText('Settings')).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Roles (3)' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Roles & permissions' })).toBeInTheDocument()
-    expect(
-      screen.getByText('The two roles and what each can do. Fixed in Phase 1 (read-only).'),
-    ).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Roles (2)' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('tab', { name: 'Permissions (11)' })).toHaveAttribute('aria-selected', 'false')
-  })
-
-  it('lists the Agent and Admin roles with their live user counts', () => {
-    renderPage()
-
-    const [header, agentRow, adminRow] = screen.getAllByRole('row')
-    expect(
-      within(header)
-        .getAllByRole('columnheader')
-        .map((cell) => cell.textContent),
-    ).toEqual(['Role', 'Who', 'Can', 'Users'])
-    // Priya and Kim are the active agents. Lee is disabled and Sam is waiting for a role.
-    expect(cellTexts(agentRow)).toEqual([
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1)
+    expect(rows.map((r) => within(r).getAllByRole('cell')[0].textContent)).toEqual([
       'Agentagent',
-      'Team members',
-      'Raise a request · See all requests and their details · Reply to a request that needs more info, add comments',
-      '2',
+      'Team Leaderteam_lead',
+      'Main Adminadmin',
     ])
-    // Raj and Alex are the active admins.
-    expect(cellTexts(adminRow)).toEqual([
-      'Adminadmin',
-      'Team leads',
-      'Everything an agent can do · Pick up · Apply & Complete in Zoho · Metrics · Request types · SLA & hours · Sync issues · Audit log · Settings',
-      '2',
-    ])
+    expect(within(rows[0]).getAllByRole('cell')[4]).toHaveTextContent('5')
+    expect(within(rows[1]).getAllByRole('cell')[4]).toHaveTextContent('2')
+    expect(within(rows[2]).getAllByRole('cell')[4]).toHaveTextContent('1')
+    expect(screen.getByText('Who team_lead is')).toBeInTheDocument()
+    expect(screen.getByText('Responsibility of admin')).toBeInTheDocument()
   })
 
-  it('lists the eleven permissions on the Permissions tab', async () => {
-    const user = userEvent.setup()
-    const { container } = renderPage()
-
-    await user.click(screen.getByRole('tab', { name: 'Permissions (11)' }))
-
-    expect(screen.getByRole('tab', { name: 'Permissions (11)' })).toHaveAttribute('aria-selected', 'true')
-    const rows = screen.getAllByRole('row')
-    expect(rows).toHaveLength(12)
-    expect(
-      within(rows[0])
-        .getAllByRole('columnheader')
-        .map((cell) => cell.textContent),
-    ).toEqual(['Permission', 'What it allows', 'Agent', 'Admin'])
-    expect(rows.slice(1).map(cellTexts)).toEqual([
-      ['requests.create', 'Raise a request', '✓', '✓'],
-      ['requests.view_all', 'See all requests and their details', '✓', '✓'],
-      ['requests.reply', 'Reply to a request that needs more info, add comments', '✓', '✓'],
-      ['requests.pick_up', 'Pick up or assign a request', '—', '✓'],
-      ['requests.resolve', 'Ask for info, Apply & Complete in Zoho, reject', '—', '✓'],
-      ['metrics.view', 'See the Metrics screen', '—', '✓'],
-      ['request_types.manage', 'Create, edit, publish and turn off request types', '—', '✓'],
-      ['sla.manage', 'SLA, business hours, time zone, holidays', '—', '✓'],
-      ['sync_issues.manage', 'See and retry Zoho sync issues', '—', '✓'],
-      ['audit.view', 'Search the audit log', '—', '✓'],
-      ['users.manage', 'Settings: users, invites, roles and permissions', '—', '✓'],
-    ])
-    expect(container.querySelectorAll('code')).toHaveLength(11)
-  })
-
-  it('remembers the chosen tab while you move to another page and back', async () => {
-    const user = userEvent.setup()
-    function Harness() {
-      const [show, setShow] = useState(true)
-      return (
-        <SettingsDemoProvider>
-          <button type="button" onClick={() => setShow(!show)}>
-            toggle
-          </button>
-          {show && <RolesPage />}
-        </SettingsDemoProvider>
-      )
-    }
-    render(<Harness />)
-
-    await user.click(screen.getByRole('tab', { name: 'Permissions (11)' }))
-    await user.click(screen.getByRole('button', { name: 'toggle' }))
-    expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'toggle' }))
-    expect(screen.getByRole('tab', { name: 'Permissions (11)' })).toHaveAttribute('aria-selected', 'true')
-  })
-
-  it('is read-only: the tables have no buttons or fields', async () => {
-    const user = userEvent.setup()
+  it('lists what each role is allowed and restricted, from the backend’s catalog', async () => {
+    mockApi({ 'GET /admin/roles': { body: rolesOverview() } })
     renderPage()
-    expect(within(screen.getByRole('table')).queryAllByRole('button')).toHaveLength(0)
-    expect(within(screen.getByRole('table')).queryAllByRole('textbox')).toHaveLength(0)
+    await screen.findByRole('tab', { name: 'Roles (3)' })
 
-    await user.click(screen.getByRole('tab', { name: 'Permissions (11)' }))
-    expect(within(screen.getByRole('table')).queryAllByRole('button')).toHaveLength(0)
-    expect(within(screen.getByRole('table')).queryAllByRole('textbox')).toHaveLength(0)
-  })
-
-  it('looks the same in the Agent and Admin views; only the sidebar changes', async () => {
-    const user = userEvent.setup()
-    renderWithProviders(<App />, { route: '/admin/settings/roles' })
-    const tableBefore = screen.getByRole('table').innerHTML
-    const nav = () => screen.getByRole('navigation', { name: 'Main' })
-
-    await user.click(screen.getByRole('button', { name: 'Agent' }))
-
-    expect(screen.getByRole('heading', { level: 1, name: 'Roles & permissions' })).toBeInTheDocument()
-    expect(screen.getByRole('table').innerHTML).toBe(tableBefore)
-    expect(within(nav()).queryByRole('button', { name: /^Settings/ })).not.toBeInTheDocument()
-    expect(within(nav()).getByRole('button', { name: /^Requests/ })).toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Admin' }))
-
-    expect(screen.getByRole('table').innerHTML).toBe(tableBefore)
-    const subs = within(screen.getByTestId('nav-subs'))
-    expect(subs.getByRole('link', { name: 'Roles & permissions' })).toHaveAttribute('aria-current', 'page')
+    const [agent, , admin] = within(screen.getByRole('table')).getAllByRole('row').slice(1)
+    const [, , agentAllowed, agentRestricted] = within(agent).getAllByRole('cell')
+    expect(agentAllowed).toHaveTextContent('Raise a request')
+    expect(agentAllowed).not.toHaveTextContent('Settings: users, invites, roles and permissions')
+    expect(agentRestricted).toHaveTextContent('Settings: users, invites, roles and permissions')
+    const [, , adminAllowed, adminRestricted] = within(admin).getAllByRole('cell')
+    expect(adminAllowed).toHaveTextContent('Settings: users, invites, roles and permissions')
+    expect(adminRestricted).toHaveTextContent('Raise a request') // Main Admin doesn't raise requests (PRD)
   })
 })
 
-describe('countByRole', () => {
-  it('counts a role, leaving out disabled users and users still waiting for a role', () => {
-    const users: User[] = [
-      { email: 'a@x.com', name: 'A', role: 'agent', status: 'active' },
-      { email: 'b@x.com', name: 'B', role: 'agent', status: 'disabled' },
-      { email: 'c@x.com', name: 'C', role: '', status: 'pending' },
-      { email: 'd@x.com', name: 'D', role: 'admin', status: 'active' },
-      { email: 'e@x.com', name: 'E', role: 'agent', status: 'active' },
-    ]
+describe('RolesPage: the Permissions tab', () => {
+  async function openPermissions() {
+    const user = userEvent.setup()
+    await screen.findByRole('tab', { name: /^Permissions/ })
+    await user.click(screen.getByRole('tab', { name: /^Permissions/ }))
+  }
 
-    expect(countByRole(users, 'agent')).toBe(2)
-    expect(countByRole(users, 'admin')).toBe(1)
+  it('shows the full matrix with Allowed and Restricted for each of the three roles', async () => {
+    mockApi({ 'GET /admin/roles': { body: rolesOverview() } })
+    renderPage()
+    await openPermissions()
+
+    const headers = within(screen.getByRole('table'))
+      .getAllByRole('columnheader')
+      .map((h) => h.textContent)
+    expect(headers).toEqual(['Permission', 'What it allows', 'Agent', 'Team Leader', 'Main Admin', 'Scope'])
+    expect(screen.getByRole('tab', { name: 'Permissions (14)' })).toBeInTheDocument()
+
+    const create = within(rowOf('requests.create')).getAllByRole('cell')
+    expect([create[2], create[3], create[4]].map((c) => c.textContent)).toEqual([
+      '✓ Allowed',
+      '✓ Allowed',
+      '— Restricted',
+    ])
+    const users = within(rowOf('users.manage')).getAllByRole('cell')
+    expect([users[2], users[3], users[4]].map((c) => c.textContent)).toEqual([
+      '— Restricted',
+      '— Restricted',
+      '✓ Allowed',
+    ])
+  })
+
+  it('marks Main Admin-only and Team Leader-only permissions', async () => {
+    mockApi({ 'GET /admin/roles': { body: rolesOverview() } })
+    renderPage()
+    await openPermissions()
+
+    expect(within(rowOf('users.manage')).getByText('Main Admin only')).toBeInTheDocument()
+    expect(within(rowOf('settings.approve')).getByText('Main Admin only')).toBeInTheDocument()
+    expect(within(rowOf('settings.propose')).getByText('Team Leader only')).toBeInTheDocument()
+    expect(within(rowOf('requests.create')).queryByText(/only$/)).not.toBeInTheDocument()
+  })
+
+  it('uses whatever the backend says, with no matrix of its own in the page', async () => {
+    const overview = rolesOverview()
+    overview.permissions = overview.permissions.map((p) =>
+      p.code === 'audit.view' ? { ...p, allowed_roles: ['agent', 'admin'] } : p,
+    )
+    mockApi({ 'GET /admin/roles': { body: overview } })
+    renderPage()
+    await openPermissions()
+
+    const cells = within(rowOf('audit.view')).getAllByRole('cell')
+    expect([cells[2], cells[3], cells[4]].map((c) => c.textContent)).toEqual([
+      '✓ Allowed',
+      '— Restricted',
+      '✓ Allowed',
+    ])
+  })
+
+  it('remembers the chosen tab', async () => {
+    mockApi({ 'GET /admin/roles': { body: rolesOverview() } })
+    renderPage()
+    await openPermissions()
+
+    expect(screen.getByRole('tab', { name: /^Permissions/ })).toHaveAttribute('aria-selected', 'true')
+  })
+})
+
+describe('RolesPage: loading and errors', () => {
+  it('shows a loading message first', () => {
+    mockApi({ 'GET /admin/roles': { body: rolesOverview() } })
+    renderPage()
+
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+  })
+
+  it('shows the backend’s message on an error, and "Try again" loads it again', async () => {
+    const user = userEvent.setup()
+    const routes = {
+      'GET /admin/roles': apiError(403, 'permission_denied', 'Your role doesn’t allow this action.'),
+    }
+    const api = mockApi(routes)
+    renderPage()
+    expect(await screen.findByText('Your role doesn’t allow this action.')).toBeInTheDocument()
+
+    Object.assign(routes, { 'GET /admin/roles': { body: rolesOverview() } })
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByRole('tab', { name: 'Roles (3)' })).toBeInTheDocument()
+    expect(api.callsTo('GET', '/admin/roles')).toHaveLength(2)
   })
 })

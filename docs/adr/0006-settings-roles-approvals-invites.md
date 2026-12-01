@@ -41,6 +41,7 @@
 
 - **Positive:** access is enforceable and testable before sign-in exists; adding a role later means a catalog change plus a migration; approvals are auditable.
 - **Negative:** until sign-in exists, the Settings API returns 401 to real browsers, so the integrated pages can only be verified with mocked tests. Zoho Lead-field validation also needs a user token, so it runs against fake-zoho until then.
+- **Deferred:** ADR-0002 §6 also asks for an `Origin` check on changes. Slice 2 enforces only the `X-Requested-With` header (`security/csrf.py`). There is no cookie to protect until sign-in exists, so the `Origin` check (against an allowed app origin in settings) is added with sign-in.
 - Adds two tables (`invites`, `change_proposals`) and an `audit_log.correlation_id` column compared with the Stage 2 data model.
 
 ## Alternatives considered

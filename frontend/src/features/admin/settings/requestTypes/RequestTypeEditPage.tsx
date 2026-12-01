@@ -114,8 +114,8 @@ export function RequestTypeEditPage() {
         <Button onClick={() => toast('Shows the agent form as agents will see it')}>
           Preview agent form
         </Button>
-        <Button onClick={() => toast('Draft saved')}>Save draft</Button>
-        <Button variant="primary" onClick={() => toast('v3 published. New requests use it.')}>
+        <Button onClick={() => toast('Not saved: saving drafts is not built yet.')}>Save draft</Button>
+        <Button variant="primary" onClick={() => toast('Not published: publishing is not built yet.')}>
           Publish v3
         </Button>
       </div>
