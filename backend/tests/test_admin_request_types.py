@@ -561,3 +561,58 @@ def test_the_only_zoho_url_used_is_the_configured_one(
 def test_the_type_table_has_no_rows_until_created(session_factory: sessionmaker[Session]) -> None:
     with session_factory() as session:
         assert session.scalars(select(RequestType)).all() == []
+
+
+# --- review fixes: concurrent edits and the list query ------------------------------------------
+
+
+def test_a_draft_save_over_someone_elses_change_is_refused(
+    session_factory: sessionmaker[Session], make_user: MakeUser
+) -> None:
+    client = _as(session_factory, make_user)
+    created = _create(client)
+    loaded_token = client.get(f"{BASE}/{created['id']}").json()["token"]
+    other = {"fields": [_field("a")], "actions": []}
+    first = client.put(
+        f"{BASE}/{created['id']}/draft", json={"definition": other, "token": loaded_token}
+    )
+    assert first.status_code == 200
+
+    stale = client.put(
+        f"{BASE}/{created['id']}/draft", json={"definition": GOOD, "token": loaded_token}
+    )
+    fresh = client.put(
+        f"{BASE}/{created['id']}/draft",
+        json={"definition": GOOD, "token": first.json()["token"]},
+    )
+
+    assert stale.status_code == 409 and stale.json()["error"]["code"] == "draft_conflict"
+    assert fresh.status_code == 200
+    assert client.get(f"{BASE}/{created['id']}").json()["draft"]["fields"][0]["key"] == "street"
+
+
+def test_the_list_loads_all_current_versions_in_one_query(
+    session_factory: sessionmaker[Session], make_user: MakeUser, zoho: respx.MockRouter
+) -> None:
+    from sqlalchemy import event
+
+    client = _as(session_factory, make_user)
+    for n in range(4):
+        created = _create(client, key=f"type_{n}", name=f"Type {n}")
+        _draft(client, created["id"], GOOD)
+        client.post(f"{BASE}/{created['id']}/publish")
+    seen: list[str] = []
+    engine = session_factory.kw["bind"]
+
+    def count(conn: Any, cursor: Any, statement: str, *rest: Any) -> None:
+        if "FROM request_type_versions" in statement:
+            seen.append(statement)
+
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        listed = client.get(BASE).json()
+    finally:
+        event.remove(engine, "before_cursor_execute", count)
+
+    assert [t["current_version"] for t in listed] == [1, 1, 1, 1]
+    assert len(seen) == 1

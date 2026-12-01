@@ -135,7 +135,7 @@ def test_only_team_leaders_propose_and_only_admins_decide(world: World) -> None:
     proposal_id = _propose_settings(world).json()["id"]
     reasons = {"reason": "no"}
 
-    propose = {n: _propose_settings(world, n).status_code for n in ("admin", "agent", "lead")}
+    propose = {n: _propose_settings(world, n).status_code for n in ("admin", "agent", "lead2")}
     approve = {
         n: world[n].post(f"{PROPOSALS}/{proposal_id}/approve").status_code
         for n in ("lead", "agent")
@@ -146,7 +146,7 @@ def test_only_team_leaders_propose_and_only_admins_decide(world: World) -> None:
     }
     listing = {n: world[n].get(PROPOSALS).status_code for n in ("admin", "lead", "agent")}
 
-    assert propose == {"admin": 403, "agent": 403, "lead": 201}
+    assert propose == {"admin": 403, "agent": 403, "lead2": 201}
     assert approve == {"lead": 403, "agent": 403} and reject == {"lead": 403, "agent": 403}
     assert listing == {"admin": 200, "lead": 200, "agent": 403}
     assert world.proposal(proposal_id).status.value == "pending"
@@ -628,3 +628,50 @@ def test_an_unreachable_zoho_stops_a_publish_approval_without_changing_anything(
 
     assert response.status_code == 502 and response.json()["error"]["code"] == "zoho_unavailable"
     assert world.proposal(proposal_id).status.value == "pending"
+
+
+# --- review fixes: duplicates and unrelated edits -----------------------------------------------
+
+
+def test_the_same_pending_change_cannot_be_sent_twice_by_one_person(world: World) -> None:
+    first = _propose_settings(world)
+    again = _propose_settings(world)
+    other_person = _propose_settings(world, "lead2")
+
+    assert (first.status_code, again.status_code, other_person.status_code) == (201, 409, 201)
+    assert again.json()["error"]["code"] == "duplicate_proposal"
+    world["lead"].post(f"{PROPOSALS}/{first.json()['id']}/withdraw")
+    assert _propose_settings(world).status_code == 201  # fine again once the first is withdrawn
+
+
+def test_turning_a_type_on_stays_valid_when_only_its_draft_changes(
+    world: World, zoho: respx.MockRouter
+) -> None:
+    type_id = _new_type(world)
+    world["admin"].put(f"{TYPES}/{type_id}/draft", json={"definition": GOOD_DEFINITION})
+    world["admin"].post(f"{TYPES}/{type_id}/publish")
+    proposal_id = _propose_type(world, "activate", type_id).json()["id"]
+    world["admin"].put(
+        f"{TYPES}/{type_id}/draft", json={"name": "Renamed", "definition": GOOD_DEFINITION}
+    )
+
+    detail = world["admin"].get(f"{PROPOSALS}/{proposal_id}").json()
+    approved = world["admin"].post(f"{PROPOSALS}/{proposal_id}/approve")
+
+    assert detail["stale"] is False
+    assert approved.status_code == 200
+    assert world["admin"].get(f"{TYPES}/{type_id}").json()["is_active"] is True
+
+
+def test_turning_a_type_on_is_stale_when_its_published_state_changes(
+    world: World, zoho: respx.MockRouter
+) -> None:
+    type_id = _new_type(world)
+    world["admin"].put(f"{TYPES}/{type_id}/draft", json={"definition": GOOD_DEFINITION})
+    world["admin"].post(f"{TYPES}/{type_id}/publish")
+    proposal_id = _propose_type(world, "activate", type_id).json()["id"]
+    world["admin"].post(f"{TYPES}/{type_id}/activate")  # someone turned it on directly
+
+    response = world["admin"].post(f"{PROPOSALS}/{proposal_id}/approve")
+
+    assert response.status_code == 409 and response.json()["error"]["code"] == "proposal_stale"

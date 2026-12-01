@@ -279,10 +279,23 @@ export function useCreateType() {
 }
 
 export function useSaveDraft() {
-  return useTypeMutation(
-    ({ id, ...body }: { id: string; name: string; description: string; definition: Definition }) =>
-      apiSend<TypeDetail>('PUT', `/admin/request-types/${id}/draft`, body),
-  )
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      id,
+      ...body
+    }: {
+      id: string
+      name: string
+      description: string
+      definition: Definition
+      /** The token the editor loaded, so a save over someone else's change is refused. */
+      token?: string
+    }) => apiSend<TypeDetail>('PUT', `/admin/request-types/${id}/draft`, body),
+    // Keep the new token at once, so a quick second save isn't refused for using the old one.
+    onSuccess: (saved) => queryClient.setQueryData(keys.type(saved.id), saved),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: keys.types }),
+  })
 }
 
 export function useValidateType() {

@@ -202,3 +202,21 @@ def test_demoted_admin_cannot_save_on_the_next_request(
 
     assert client.put(URL, json=_with(timezone="America/Chicago")).status_code == 403
     assert client.get(URL).json()["timezone"] == "Asia/Manila"
+
+
+def test_two_first_saves_at_the_same_moment_do_not_fail(
+    session_factory: sessionmaker[Session], make_user: MakeUser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The second save finds the rows the first one just added, and updates them."""
+    from app.services import sla_settings
+
+    client = _as(session_factory, make_user)
+    assert client.put(URL, json=VALID).status_code == 200  # the "other" save: rows now exist
+    real = sla_settings._existing_rows
+    monkeypatch.setattr(sla_settings, "_existing_rows", lambda session: {})  # ours saw none yet
+
+    response = client.put(URL, json=_with(timezone="America/Chicago"))
+    monkeypatch.setattr(sla_settings, "_existing_rows", real)
+
+    assert response.status_code == 200
+    assert client.get(URL).json()["timezone"] == "America/Chicago"

@@ -29,6 +29,9 @@ from app.services import sla_settings
 from app.services.audit import record_audit
 from app.zoho.fields import ZohoLeadField
 
+# Turning a type on or off depends only on its on/off state and published version.
+STATE_ACTIONS = {"activate", "deactivate"}
+
 VALID_ACTIONS: dict[ProposalEntity, set[str]] = {
     ProposalEntity.SETTINGS: {"update"},
     ProposalEntity.REQUEST_TYPE: {"create", "save_draft", "publish", "activate", "deactivate"},
@@ -102,7 +105,10 @@ def _current_token(session: Session, row: ChangeProposal) -> str | None:
         return sla_settings.fingerprint(sla_settings.get_current(session))
     if row.entity_id is None:
         return None
-    return types_service.token_for(types_service.get_row(session, row.entity_id))
+    return types_service.token_for(
+        types_service.get_row(session, row.entity_id),
+        state_only=row.action in STATE_ACTIONS,
+    )
 
 
 def _current_snapshot(session: Session, row: ChangeProposal) -> dict[str, Any] | None:
@@ -173,7 +179,7 @@ def create_proposal(
         if entity_id is None:
             raise AppError(400, "invalid_proposal", "Say which request type this is about.")
         type_row = types_service.get_row(session, entity_id)
-        base = types_service.token_for(type_row)
+        base = types_service.token_for(type_row, state_only=data.action in STATE_ACTIONS)
         if data.action == "save_draft":
             draft = _validated(DraftSave, data.payload)
             payload = draft.model_dump(mode="json", by_alias=True)
@@ -203,6 +209,20 @@ def create_proposal(
                     409, "no_change", f"It is already turned {'on' if turn_on else 'off'}."
                 )
             summary = f"Turn {'on' if turn_on else 'off'} {type_row.name}"
+
+    same = session.scalars(
+        select(ChangeProposal).where(
+            ChangeProposal.proposed_by == actor.id,
+            ChangeProposal.status == ProposalStatus.PENDING,
+            ChangeProposal.entity_type == data.entity_type,
+            ChangeProposal.entity_id == entity_id,
+            ChangeProposal.action == data.action,
+        )
+    ).all()
+    if any(other.payload == payload for other in same):
+        raise AppError(
+            409, "duplicate_proposal", "You already sent this change. It is waiting for approval."
+        )
 
     row = ChangeProposal(
         entity_type=data.entity_type,

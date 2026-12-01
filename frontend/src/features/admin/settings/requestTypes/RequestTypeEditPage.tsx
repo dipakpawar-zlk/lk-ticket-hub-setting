@@ -198,7 +198,7 @@ function Editor({ detail, mode }: EditorProps) {
     setMessages(found)
     if (found.length > 0) return false
     try {
-      await saveDraft.mutateAsync({ id: detail.id, name, description, definition })
+      await saveDraft.mutateAsync({ id: detail.id, name, description, definition, token: detail.token })
       return true
     } catch (error) {
       setMessages(validationLines(error))

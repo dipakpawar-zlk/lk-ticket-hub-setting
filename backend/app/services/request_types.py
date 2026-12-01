@@ -210,24 +210,28 @@ def _describe(definition: dict[str, Any] | None) -> str:
     return ", ".join(parts) or "Nothing yet"
 
 
-def token_for(row: RequestType) -> str:
-    """A fingerprint of everything an admin can edit, so a proposal can notice later changes."""
-    canonical = json.dumps(
-        [
-            row.name,
-            row.description,
-            row.is_active,
-            str(row.current_version_id),
-            row.draft_definition,
-        ],
-        sort_keys=True,
-        separators=(",", ":"),
-    )
+def token_for(row: RequestType, *, state_only: bool = False) -> str:
+    """A fingerprint of what an admin can edit, so later changes can be noticed.
+
+    `state_only` covers just the on/off flag and the published version. Turning a type on or off
+    does not depend on its draft, so an unrelated draft edit must not make that proposal stale.
+    """
+    parts: list[object] = [row.is_active, str(row.current_version_id)]
+    if not state_only:
+        parts += [row.name, row.description, row.draft_definition]
+    canonical = json.dumps(parts, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode()).hexdigest()[:16]
 
 
-def _summary(session: Session, row: RequestType) -> TypeSummary:
-    current = _version(session, row)
+def _summary(
+    session: Session,
+    row: RequestType,
+    versions: dict[uuid.UUID, RequestTypeVersion] | None = None,
+) -> TypeSummary:
+    if versions is None:
+        current = _version(session, row)
+    else:
+        current = versions.get(row.current_version_id) if row.current_version_id else None
     shown = current.definition if current is not None else row.draft_definition
     return TypeSummary(
         id=row.id,
@@ -245,7 +249,14 @@ def _summary(session: Session, row: RequestType) -> TypeSummary:
 
 def list_types(session: Session) -> list[TypeSummary]:
     rows = session.scalars(select(RequestType).order_by(RequestType.name)).all()
-    return [_summary(session, row) for row in rows]
+    ids = [row.current_version_id for row in rows if row.current_version_id is not None]
+    versions = {
+        v.id: v
+        for v in session.scalars(
+            select(RequestTypeVersion).where(RequestTypeVersion.id.in_(ids))
+        ).all()
+    }
+    return [_summary(session, row, versions) for row in rows]
 
 
 def get_detail(session: Session, type_id: uuid.UUID) -> TypeDetail:
@@ -328,6 +339,12 @@ def save_draft(
     session: Session, *, actor: User, type_id: uuid.UUID, data: DraftSave, commit: bool = True
 ) -> TypeDetail:
     row = _row(session, type_id, lock=True)
+    if data.token is not None and data.token != token_for(row):
+        raise AppError(
+            409,
+            "draft_conflict",
+            "Someone else changed this request type after you opened it. Reload to see it.",
+        )
     before = {"name": row.name, "description": row.description, "draft": row.draft_definition}
     if data.name is not None:
         row.name = data.name

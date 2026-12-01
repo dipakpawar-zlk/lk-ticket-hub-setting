@@ -115,6 +115,8 @@ class DraftSave(BaseModel):
     name: Text | None = None
     description: Annotated[str, Field(max_length=300)] | None = None
     definition: Definition
+    #: The `token` of the type as the editor loaded it. A save is refused if it no longer matches.
+    token: str | None = None
 
 
 class VersionOut(BaseModel):

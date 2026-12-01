@@ -12,6 +12,7 @@ from typing import Any
 from zoneinfo import available_timezones
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import AppSetting, User
@@ -72,6 +73,23 @@ def to_out(session: Session) -> SettingsOut:
     )
 
 
+def _existing_rows(session: Session) -> dict[str, AppSetting]:
+    return {row.key: row for row in session.scalars(select(AppSetting)).all()}
+
+
+def _insert_or_find(
+    session: Session, key: str, value: Any, actor: User, now: datetime
+) -> AppSetting | None:
+    """Add a missing row. If another save added it first, return theirs so ours updates it."""
+    try:
+        with session.begin_nested():  # a savepoint: only this insert is undone on a clash
+            session.add(AppSetting(key=key, value=value, updated_by=actor.id, updated_at=now))
+            session.flush()
+        return None
+    except IntegrityError:
+        return session.scalar(select(AppSetting).where(AppSetting.key == key))
+
+
 def save_settings(
     session: Session,
     *,
@@ -88,12 +106,12 @@ def save_settings(
     data = data.model_copy(update={"holidays": sorted(data.holidays)})
     now = datetime.now(UTC)
     values = _as_json(data)
-    existing = {row.key: row for row in session.scalars(select(AppSetting)).all()}
+    existing = _existing_rows(session)
     for key in KEYS:
         row = existing.get(key)
         if row is None:
-            session.add(AppSetting(key=key, value=values[key], updated_by=actor.id, updated_at=now))
-        elif row.value != values[key]:
+            row = _insert_or_find(session, key, values[key], actor, now)
+        if row is not None and row.value != values[key]:
             row.value = values[key]
             row.updated_by = actor.id
             row.updated_at = now
