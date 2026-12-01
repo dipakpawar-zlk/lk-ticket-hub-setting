@@ -49,7 +49,7 @@ def parse_fields(payload: object) -> list[ZohoLeadField]:
 
 def fetch_lead_fields(access_token: str) -> list[ZohoLeadField]:
     """Ask Zoho for the Lead fields, with the user's own token."""
-    url = f"{get_settings().zoho_api_url.rstrip('/')}/crm/v6/settings/fields"
+    url = f"{get_settings().zoho_api_base}/crm/v6/settings/fields"
     try:
         response = httpx.get(
             url,
@@ -61,6 +61,13 @@ def fetch_lead_fields(access_token: str) -> list[ZohoLeadField]:
         raise AppError(
             502, "zoho_unavailable", "Zoho can't be reached right now. Try again soon."
         ) from None
+    if response.status_code in (401, 403) and "OAUTH_SCOPE_MISMATCH" in response.text:
+        raise AppError(
+            502,
+            "zoho_scope_missing",
+            "The Zoho connection doesn't have permission to read Lead fields. "
+            "Ask an administrator to add the field-metadata read scope.",
+        )
     if response.status_code in (401, 403):
         raise AppError(
             502,

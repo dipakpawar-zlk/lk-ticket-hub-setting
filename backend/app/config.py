@@ -11,6 +11,11 @@ from typing import Self
 from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# The owner keeps the private Zoho credentials in this file, OUTSIDE the repository. The loader
+# only names the path: pydantic-settings reads it when the backend starts, if it exists, and the
+# values go straight into SecretStr fields. Nothing here (or in a test) opens it.
+PRIVATE_SECRETS_FILE = r"C:\LK-Private-Secrets\lk-ticket-hub\secrets.env"
+
 
 class AppEnv(StrEnum):
     DEVELOPMENT = "development"
@@ -28,7 +33,8 @@ class ZohoMode(StrEnum):
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         # Repo-root .env (used by docker compose) or a backend/.env for local runs.
-        env_file=("../.env", ".env"),
+        # Later files win. Real environment variables win over all of them.
+        env_file=("../.env", ".env", PRIVATE_SECRETS_FILE),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -43,9 +49,31 @@ class Settings(BaseSettings):
     zoho_api_url: str = "http://localhost:8001"
     zoho_client_id: str = ""
     zoho_client_secret: SecretStr = SecretStr("")
+    # Long-lived. Only used to get short-lived access tokens (ADR-0007). Never logged or sent
+    # except Zoho's token endpoint.
+    zoho_refresh_token: SecretStr = SecretStr("")
+    # The CRM API base Zoho gave with the token (for example https://www.zohoapis.in).
+    # When empty, ZOHO_API_URL is used.
+    zoho_api_domain: str = ""
 
     # Encrypts users' Zoho refresh tokens at rest (ADR-0002). Required from slice S1.
     token_encryption_key: SecretStr = SecretStr("")
+
+    @property
+    def zoho_api_base(self) -> str:
+        """Where CRM API calls go: ZOHO_API_DOMAIN if set, otherwise ZOHO_API_URL."""
+        return (self.zoho_api_domain or self.zoho_api_url).rstrip("/")
+
+    def zoho_missing_for_refresh(self) -> list[str]:
+        """The NAMES (never the values) of the settings still needed to refresh a Zoho token."""
+        missing = []
+        if not self.zoho_client_id:
+            missing.append("ZOHO_CLIENT_ID")
+        if not self.zoho_client_secret.get_secret_value():
+            missing.append("ZOHO_CLIENT_SECRET")
+        if not self.zoho_refresh_token.get_secret_value():
+            missing.append("ZOHO_REFRESH_TOKEN")
+        return missing
 
     @model_validator(mode="after")
     def _forbid_production_zoho_outside_production(self) -> Self:

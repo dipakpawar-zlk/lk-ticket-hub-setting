@@ -9,8 +9,9 @@ Run locally:  uv run uvicorn main:app --port 8001 --reload
 """
 
 from typing import Any
+from urllib.parse import parse_qs
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 
 app = FastAPI(title="Fake Zoho (development only)", version="0.1.0")
 
@@ -65,6 +66,22 @@ LEAD_FIELDS: list[dict[str, Any]] = [
         "read_only": True,
     },
 ]
+
+
+@app.post("/oauth/v2/token")
+async def token(request: Request) -> dict[str, Any]:
+    """Zoho OAuth token endpoint, refresh-token grant only. Any non-empty credentials work."""
+    form = {k: v[0] for k, v in parse_qs((await request.body()).decode()).items()}
+    if form.get("grant_type") != "refresh_token":
+        return {"error": "invalid_code"}  # Zoho answers 200 with an error body, too
+    if not (form.get("client_id") and form.get("client_secret") and form.get("refresh_token")):
+        return {"error": "invalid_client"}
+    return {
+        "access_token": "fake-access-token",
+        "api_domain": "http://localhost:8001",
+        "token_type": "Bearer",
+        "expires_in": 3600,
+    }
 
 
 @app.get("/crm/v6/settings/fields")

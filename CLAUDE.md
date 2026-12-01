@@ -42,7 +42,7 @@ Project rules for Claude Code. Read `README.md` for the stage roadmap and `docs/
 
 ## Zoho CRM rules (non-negotiable)
 - Development and testing use a **Zoho sandbox org only**. Never call production Zoho from a dev or test run.
-- Zoho writes run with the **signed-in user's own OAuth token**. Don't add a shared or service token without an ADR.
+- Zoho writes run with the **signed-in user's own OAuth token**. Don't add a shared or service token without an ADR. The one exception is ADR-0007: a configured connection for read-only Lead field metadata, loaded from the private secrets file outside the repo. Never open, print or copy that file.
 - Every Zoho write (Task create/update, Lead update, attachment upload) is recorded in our audit log with the user, the request ID and the before/after values.
 - Zoho field API names live in configuration, not hard-coded in business logic.
 

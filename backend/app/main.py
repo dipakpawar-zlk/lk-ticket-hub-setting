@@ -23,6 +23,15 @@ def create_app() -> FastAPI:
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
 
+    # httpx logs every request URL at INFO. Keep it to warnings, so Zoho calls aren't logged.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    if settings.zoho_mode.value != "fake" and (missing := settings.zoho_missing_for_refresh()):
+        # Names only, never values.
+        logging.getLogger(__name__).warning(
+            "Zoho is not fully configured. Missing: %s. Zoho checks will answer 503.",
+            ", ".join(missing),
+        )
+
     app = FastAPI(
         title="LK Ticket Hub API",
         version="0.1.0",

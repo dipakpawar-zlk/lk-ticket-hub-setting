@@ -13,7 +13,8 @@ can be built and tested **without touching real Zoho** (see [ADR-0003](../docs/a
 | Real Zoho endpoint | Fake path | Added in |
 |---|---|---|
 | (service health) | `GET /health` | Stage 3 |
-| Zoho Accounts OAuth: authorize, token, refresh | `/oauth/v2/...` | Slice S1 |
+| Zoho Accounts OAuth: token (refresh-token grant) | `POST /oauth/v2/token` | Settings Zoho setup (ADR-0007) |
+| Zoho Accounts OAuth: authorize, sign-in | `/oauth/v2/...` | Slice S1 |
 | Current user and profile | `/crm/v.../users?type=CurrentUser` | Slice S1 |
 | Leads search, get, update | `/crm/v.../Leads/...` | Slices S2–S3 |
 | Tasks create/update (linked to Lead) | `/crm/v.../Tasks` | Slice S2 |

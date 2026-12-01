@@ -28,7 +28,7 @@ class SignedIn:
 class StaticTestTokens:
     """A fixed test token for the fake Zoho. Real tokens come with sign-in."""
 
-    def access_token_for(self, user: User) -> str:
+    def access_token_for(self, user: User, *, purpose: str) -> str:
         return "test-token"
 
 

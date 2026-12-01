@@ -81,7 +81,7 @@ def get_lead_fields(
         )
         if datetime.now(UTC) - fetched < CACHE_TTL:
             return [_field_from_json(item) for item in cache.payload]
-    fields = fetch_lead_fields(provider.access_token_for(user))
+    fields = fetch_lead_fields(provider.access_token_for(user, purpose="read_metadata"))
     payload = [_field_to_json(f) for f in fields]
     if cache is None:
         session.add(
