@@ -30,6 +30,9 @@ def expire_old_invites(session: Session) -> None:
         update(Invite)
         .where(Invite.status == InviteStatus.PENDING, Invite.expires_at < datetime.now(UTC))
         .values(status=InviteStatus.EXPIRED)
+        # Compare in the database only. Python-side matching of objects already in the session
+        # breaks on SQLite, which returns naive datetimes next to our aware ones.
+        .execution_options(synchronize_session=False)
     )
 
 

@@ -259,3 +259,23 @@ def test_me_and_admin_routes_are_401_without_sign_in() -> None:
         response = client.get(path)
         assert response.status_code == 401, path
         assert response.json()["error"]["code"] == "not_authenticated"
+
+
+def test_listing_invites_in_the_same_session_that_created_them_works(
+    session_factory: sessionmaker[Session], make_user: MakeUser
+) -> None:
+    """Regression: the expiry sweep compared naive and aware datetimes of session objects."""
+    from app.models import InviteStatus
+    from app.services import invites
+
+    admin = make_user(Role.ADMIN)
+    with session_factory() as session:
+        actor = session.get(User, admin.id)
+        assert actor is not None
+        invites.create_invite(
+            session, actor=actor, email="same.session@example.test", role=Role.AGENT
+        )
+
+        rows, total = invites.list_invites(session, q=None, status=None, page=1, page_size=10)
+
+        assert total == 1 and rows[0].status is InviteStatus.PENDING
