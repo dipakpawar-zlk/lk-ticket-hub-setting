@@ -5,7 +5,6 @@ import { SettingsLayout } from './features/admin/settings/layout/SettingsLayout'
 import { RequestTypeEditPage } from './features/admin/settings/requestTypes/RequestTypeEditPage'
 import { RequestTypesPage } from './features/admin/settings/requestTypes/RequestTypesPage'
 import { RolesPage } from './features/admin/settings/roles/RolesPage'
-import { SettingsPage } from './features/admin/settings/SettingsPage'
 import { SlaHoursPage } from './features/admin/settings/sla/SlaHoursPage'
 import { UsersPage } from './features/admin/settings/users/UsersPage'
 import { StatusPage } from './features/system/StatusPage'
@@ -19,7 +18,7 @@ function NotFound() {
   )
 }
 
-/** The current layout: header, sidebar, System status and the old Settings page. Unchanged. */
+/** The current layout: header, sidebar and System status. */
 function LegacyLayout() {
   return (
     <AppShell header={{ height: 56 }} navbar={{ width: 220, breakpoint: 'sm' }} padding="lg">
@@ -36,15 +35,14 @@ function LegacyLayout() {
 
       <AppShell.Navbar p="sm">
         {/* Feature pages (Requests, Queue, Admin) are added slice by slice in Stage 4. */}
-        <NavLink component={RouterNavLink} to="/" label="System status" />
+        <NavLink component={RouterNavLink} to="/system-status" label="System status" />
         {/* Demo only: visible to everyone until sign-in and roles exist. Admin-only later. */}
-        <NavLink component={RouterNavLink} to="/admin/settings" label="Settings" />
+        <NavLink component={RouterNavLink} to="/admin/settings/users" label="Settings" />
       </AppShell.Navbar>
 
       <AppShell.Main>
         <Routes>
-          <Route path="/" element={<StatusPage />} />
-          <Route path="/admin/settings" element={<SettingsPage />} />
+          <Route path="/system-status" element={<StatusPage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </AppShell.Main>
@@ -55,8 +53,8 @@ function LegacyLayout() {
 /**
  * Two layouts share the address bar:
  * - /admin/settings/<page> uses the Settings layout (the senior's reference design).
- * - Everything else, including / and the old /admin/settings page, uses the current layout.
- * All five Settings pages are real now.
+ * - / and /admin/settings on their own (with or without a closing slash) go to /admin/settings/users.
+ * - /system-status and every other address use the current layout (System status, "Page not found").
  */
 export function App() {
   return (
@@ -69,6 +67,8 @@ export function App() {
         <Route path="/admin/settings/sla-hours" element={<SlaHoursPage />} />
         <Route path="/admin/settings/:section/*" element={<Navigate to="/admin/settings/users" replace />} />
       </Route>
+      <Route path="/" element={<Navigate to="/admin/settings/users" replace />} />
+      <Route path="/admin/settings" element={<Navigate to="/admin/settings/users" replace />} />
       <Route path="*" element={<LegacyLayout />} />
     </Routes>
   )

@@ -28,7 +28,7 @@ make install              # dependencies + git pre-commit hooks
 make up                   # start everything in Docker
 ```
 
-Then open **http://localhost:5173**. The System status page should show Backend **OK** and Database **OK**.
+Then open **http://localhost:5173/system-status**. The System status page should show Backend **OK** and Database **OK**.
 
 | What | Where |
 |---|---|

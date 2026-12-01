@@ -145,6 +145,18 @@ describe('SettingsLayout', () => {
     expect(within(subs().getByRole('link', { name: /^Queue/ })).getByText('1')).toBeInTheDocument()
   })
 
+  it('shows a "← System status" link to the left of "Sign-in screens", and the sidebar stays as approved', () => {
+    renderLayout()
+
+    const back = screen.getByRole('link', { name: '← System status' })
+    const signIn = screen.getByRole('link', { name: 'Sign-in screens' })
+    expect(back).toHaveAttribute('href', '/system-status')
+    // "following" means Sign-in screens comes after the System status link in the page.
+    expect(back.compareDocumentPosition(signIn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // The link lives in the preview strip only. The reference's sidebar is unchanged.
+    expect(within(nav()).queryByRole('link', { name: /System status/ })).not.toBeInTheDocument()
+  })
+
   it('shows the preview strip with the page name and tag', () => {
     renderLayout()
 
