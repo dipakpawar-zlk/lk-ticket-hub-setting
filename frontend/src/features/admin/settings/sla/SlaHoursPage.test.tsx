@@ -272,11 +272,11 @@ describe('SLA & hours inside the Settings layout', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'SLA & hours' })).toBeInTheDocument()
   })
 
-  it('shows an Agent an access message instead of the page, and never asks for the settings', async () => {
+  it('sends an Agent to the Agent home instead of the page, and never asks for the settings', async () => {
     const api = mockApi(signedInAs('agent'))
     renderWithProviders(<App />, { route: '/admin/settings/sla-hours' })
 
-    expect(await screen.findByText('You don’t have access to this page')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Agent home' })).toBeInTheDocument()
     expect(screen.queryByLabelText('SLA value')).not.toBeInTheDocument()
     expect(api.callsTo('GET', '/admin/settings')).toHaveLength(0)
   })

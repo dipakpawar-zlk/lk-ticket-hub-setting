@@ -21,6 +21,7 @@ import {
   type TypeDetail,
 } from '../api'
 import { SETTINGS_SCREENS } from '../layout/navConfig'
+import { useSettingsPath } from '../layout/useSettingsPath'
 import {
   Badge,
   Button,
@@ -102,6 +103,7 @@ type EditorProps = { detail: TypeDetail; mode: Mode }
 /** The editor. It starts from the draft (or the published version) and keeps your edits while you save. */
 function Editor({ detail, mode }: EditorProps) {
   const toast = useToast()
+  const path = useSettingsPath()
   const leadFields = useLeadFields()
   const saveDraft = useSaveDraft()
   const validate = useValidateType()
@@ -290,7 +292,7 @@ function Editor({ detail, mode }: EditorProps) {
     <>
       <PageHead
         crumb={
-          <Link to={SETTINGS_SCREENS.types.path} className={ui.link}>
+          <Link to={path(SETTINGS_SCREENS.types.path)} className={ui.link}>
             ← Request types
           </Link>
         }
@@ -700,6 +702,7 @@ function Editor({ detail, mode }: EditorProps) {
  */
 export function RequestTypeEditPage() {
   const { typeId = '' } = useParams()
+  const path = useSettingsPath()
   const detail = useRequestType(typeId)
   const me = useMe()
   const permissions = me.data?.permissions ?? []
@@ -717,7 +720,7 @@ export function RequestTypeEditPage() {
           <div>{errorMessage(detail.error)}</div>
         </Callout>
         <div>
-          <Link to={SETTINGS_SCREENS.types.path} className={ui.link}>
+          <Link to={path(SETTINGS_SCREENS.types.path)} className={ui.link}>
             ← Request types
           </Link>
         </div>

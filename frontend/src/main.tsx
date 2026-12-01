@@ -24,3 +24,10 @@ createRoot(document.getElementById('root')!).render(
     </MantineProvider>
   </StrictMode>,
 )
+
+// LOCAL TESTING ONLY: a role toggle for trying the three roles before real sign-in exists. It loads only
+// when the dev server is started with VITE_LOCAL_ROLE_TOGGLE=true, and is removed from production builds.
+// Delete this block and src/localTest/ when sign-in is built.
+if (import.meta.env.DEV && import.meta.env.VITE_LOCAL_ROLE_TOGGLE === 'true') {
+  void import('./localTest/mountRoleToggle')
+}

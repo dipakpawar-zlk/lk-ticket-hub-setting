@@ -320,11 +320,11 @@ describe('Approvals inside the Settings layout', () => {
     expect(screen.getByText(/Preview for approval/).parentElement).toHaveTextContent('Settings › Approvals')
   })
 
-  it('shows an Agent an access message, with no Approvals link and no request for proposals', async () => {
+  it('sends an Agent to the Agent home, with no Approvals link and no request for proposals', async () => {
     const api = mockApi(signedInAs('agent'))
     renderWithProviders(<App />, { route: '/admin/settings/approvals' })
 
-    expect(await screen.findByText('You don’t have access to this page')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Agent home' })).toBeInTheDocument()
     expect(api.callsTo('GET', '/admin/proposals')).toHaveLength(0)
     expect(screen.queryByRole('link', { name: 'Approvals' })).not.toBeInTheDocument()
   })

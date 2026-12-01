@@ -538,11 +538,11 @@ describe('the edit page inside the Settings layout', () => {
     )
   })
 
-  it('shows an Agent an access message and never asks for the type', async () => {
+  it('sends an Agent to the Agent home and never asks for the type', async () => {
     const api = mockApi(signedInAs('agent'))
     renderWithProviders(<App />, { route: '/admin/settings/request-types/t1' })
 
-    expect(await screen.findByText('You don’t have access to this page')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Agent home' })).toBeInTheDocument()
     expect(api.callsTo('GET', '/admin/request-types/t1')).toHaveLength(0)
   })
 })

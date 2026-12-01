@@ -11,6 +11,7 @@ import {
   type TypeSummary,
 } from '../api'
 import { SETTINGS_SCREENS } from '../layout/navConfig'
+import { useSettingsPath } from '../layout/useSettingsPath'
 import {
   Badge,
   Button,
@@ -46,6 +47,7 @@ function suggestKey(name: string): string {
 function NewTypeModal({ onClose, proposing }: { onClose: () => void; proposing: boolean }) {
   const toast = useToast()
   const navigate = useNavigate()
+  const path = useSettingsPath()
   const create = useCreateType()
   const propose = useSubmitProposal()
   const [name, setName] = useState('')
@@ -71,7 +73,7 @@ function NewTypeModal({ onClose, proposing }: { onClose: () => void; proposing: 
       const created = await create.mutateAsync(payload)
       toast(`${created.name} created as a draft`)
       onClose()
-      void navigate(`${SETTINGS_SCREENS.typeEdit.path}/${created.id}`)
+      void navigate(path(`${SETTINGS_SCREENS.typeEdit.path}/${created.id}`))
     } catch (apiError) {
       setError(errorMessage(apiError))
     }
@@ -124,6 +126,7 @@ function NewTypeModal({ onClose, proposing }: { onClose: () => void; proposing: 
 export function RequestTypesPage() {
   const toast = useToast()
   const types = useRequestTypes()
+  const path = useSettingsPath()
   const me = useMe()
   const setActive = useSetActive()
   const propose = useSubmitProposal()
@@ -213,7 +216,7 @@ export function RequestTypesPage() {
               </td>
               <td>
                 <Link
-                  to={`${SETTINGS_SCREENS.typeEdit.path}/${type.id}`}
+                  to={path(`${SETTINGS_SCREENS.typeEdit.path}/${type.id}`)}
                   className={buttonClass({ small: true })}
                 >
                   {canChange ? 'Edit' : 'View'}

@@ -35,6 +35,9 @@ function renderLayout(route = '/admin/settings/users') {
         <Route path="/admin/settings/request-types" element={<StandInPage title="Request types" />} />
         <Route path="/admin/settings/request-types/t1" element={<StandInPage title="Request type" />} />
         <Route path="/admin/settings/sla-hours" element={<StandInPage title="SLA & hours" />} />
+        <Route path="/team_leader/settings" element={<StandInPage title="Overview" />} />
+        <Route path="/team_leader/settings/roles" element={<StandInPage title="Roles & permissions" />} />
+        <Route path="/agent" element={<StandInPage title="Agent home" />} />
       </Route>
     </Routes>,
     { route },
@@ -212,25 +215,56 @@ describe('SettingsLayout shows each role only what its permissions allow', () =>
     }
   })
 
-  it('Team Leader opening the Users address by hand gets an access message, not the page', async () => {
+  it('Team Leader opening the Users address by hand is sent to the Team Leader home, not the page', async () => {
     mockApi(signedInAs('team_lead'))
     renderLayout('/admin/settings/users')
 
-    expect(await screen.findByText('You don’t have access to this page')).toBeInTheDocument()
+    expect(await page('Overview')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 1, name: 'Users' })).not.toBeInTheDocument()
+    expect(screen.getByText(/Preview for approval/).parentElement).toHaveTextContent('Settings › Overview')
   })
 
-  it('Agent: only Requests in the menu, and every Settings address shows the access message', async () => {
-    mockApi(signedInAs('agent'))
-    renderLayout('/admin/settings/roles')
+  it('Team Leader links use /team_leader/settings, and Overview is the first Settings link', async () => {
+    mockApi(signedInAs('team_lead'))
+    renderLayout('/team_leader/settings')
+    await page('Overview')
 
-    expect(await screen.findByText('You don’t have access to this page')).toBeInTheDocument()
-    expect(groupButton(/^Requests/)).toBeInTheDocument()
-    for (const name of [/^Review/, /^Analytics/, /^Settings/]) {
-      expect(within(nav()).queryByRole('button', { name })).not.toBeInTheDocument()
+    expect(
+      subs()
+        .getAllByRole('link')
+        .map((a) => a.textContent),
+    ).toEqual(['Overview', 'Roles & permissions', 'Request types', 'SLA & hours', 'Approvals'])
+    expect(subs().getByRole('link', { name: 'Overview' })).toHaveAttribute('href', '/team_leader/settings')
+    expect(subs().getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
+    expect(subs().getByRole('link', { name: 'Roles & permissions' })).toHaveAttribute(
+      'href',
+      '/team_leader/settings/roles',
+    )
+  })
+
+  it('a Main Admin sent to the Team Leader home goes back to the Users page', async () => {
+    mockApi(signedInAs('admin'))
+    renderLayout('/team_leader/settings')
+
+    expect(await page('Users')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Overview' })).not.toBeInTheDocument()
+    expect(subs().queryByRole('link', { name: 'Overview' })).not.toBeInTheDocument()
+  })
+
+  it('Agent: only Requests in the menu, and every Settings address sends them to the Agent home', async () => {
+    mockApi(signedInAs('agent'))
+    for (const address of ['/admin/settings/roles', '/admin/settings/users', '/team_leader/settings']) {
+      const view = renderLayout(address)
+
+      expect(await page('Agent home')).toBeInTheDocument()
+      expect(groupButton(/^Requests/)).toBeInTheDocument()
+      for (const name of [/^Review/, /^Analytics/, /^Settings/]) {
+        expect(within(nav()).queryByRole('button', { name })).not.toBeInTheDocument()
+      }
+      expect(within(nav()).getByText('Priya Nair')).toBeInTheDocument()
+      expect(screen.getByText(/Preview for approval/).parentElement).toHaveTextContent('Agent › Home')
+      view.unmount()
     }
-    expect(within(nav()).getByText('Priya Nair')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { level: 1, name: 'Roles & permissions' })).not.toBeInTheDocument()
   })
 
   it('a pending user has no menu and no access', async () => {

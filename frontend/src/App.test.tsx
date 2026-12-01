@@ -130,7 +130,7 @@ describe('the Settings layout', () => {
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Disable' }))
 
     // ... and the page and menu follow the new role without a reload.
-    expect(await screen.findByText('You don’t have access to this page')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Agent home' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 1, name: 'Users' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Settings/ })).not.toBeInTheDocument()
   })

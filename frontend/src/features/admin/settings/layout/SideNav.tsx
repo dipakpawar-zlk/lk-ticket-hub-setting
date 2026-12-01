@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 
 import { cx } from '../ui'
-import { groupBadge, subBadge, visibleGroups, type GroupId, type NavGroup } from './navConfig'
+import { groupBadge, subBadge, visibleGroups, withBase, type GroupId, type NavGroup } from './navConfig'
 import styles from './SideNav.module.css'
 
 type SideNavProps = {
@@ -9,6 +9,8 @@ type SideNavProps = {
   permissions: string[]
   /** The person shown at the bottom, or undefined while loading or signed out. */
   profile: { name: string; label: string } | undefined
+  /** /admin/settings or /team_leader/settings: where this role's Settings links point. */
+  base: string
   /** The id of the Settings link for the page you are on, so it can be highlighted. */
   activeSub: string | undefined
   /** The group that is open, or null when all are closed. */
@@ -16,10 +18,10 @@ type SideNavProps = {
   onToggleGroup: (id: GroupId) => void
 }
 
-type SubLinksProps = { group: NavGroup; activeSub: string | undefined }
+type SubLinksProps = { group: NavGroup; activeSub: string | undefined; base: string }
 
 /** The links inside one group. Settings links are real; the others are placeholders. */
-function SubLinks({ group, activeSub }: SubLinksProps) {
+function SubLinks({ group, activeSub, base }: SubLinksProps) {
   return (
     <>
       {group.subs.map((sub) => {
@@ -35,7 +37,7 @@ function SubLinks({ group, activeSub }: SubLinksProps) {
           return (
             <Link
               key={sub.id}
-              to={sub.path}
+              to={withBase(sub.path, base)}
               className={cx(styles.navLink, styles.navSub, active && styles.active)}
               aria-current={active ? 'page' : undefined}
             >
@@ -64,7 +66,7 @@ function SubLinks({ group, activeSub }: SubLinksProps) {
  * sidebar becomes a top bar: the groups are tabs, and the open group's links are pills below them.
  * The reference draws both lists and lets CSS show one, so this does too.
  */
-export function SideNav({ permissions, profile, activeSub, openGroup, onToggleGroup }: SideNavProps) {
+export function SideNav({ permissions, profile, base, activeSub, openGroup, onToggleGroup }: SideNavProps) {
   const groups = visibleGroups(permissions)
   const open = groups.find((group) => group.id === openGroup)
 
@@ -96,7 +98,7 @@ export function SideNav({ permissions, profile, activeSub, openGroup, onToggleGr
               </button>
               {isOpen && (
                 <div className={styles.navSubs} data-testid="nav-subs">
-                  <SubLinks group={group} activeSub={activeSub} />
+                  <SubLinks group={group} activeSub={activeSub} base={base} />
                 </div>
               )}
             </div>
@@ -106,7 +108,7 @@ export function SideNav({ permissions, profile, activeSub, openGroup, onToggleGr
 
       {open && (
         <div className={styles.navSubrow} data-testid="nav-subrow">
-          <SubLinks group={open} activeSub={activeSub} />
+          <SubLinks group={open} activeSub={activeSub} base={base} />
         </div>
       )}
 

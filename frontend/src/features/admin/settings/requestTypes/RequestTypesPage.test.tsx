@@ -363,11 +363,11 @@ describe('Request types inside the Settings layout', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Request types' })).toBeInTheDocument()
   })
 
-  it('shows an Agent an access message instead of the page', async () => {
+  it('sends an Agent to the Agent home instead of the page', async () => {
     const api = mockApi(signedInAs('agent'))
     renderWithProviders(<App />, { route: '/admin/settings/request-types' })
 
-    expect(await screen.findByText('You don’t have access to this page')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Agent home' })).toBeInTheDocument()
     expect(api.callsTo('GET', '/admin/request-types')).toHaveLength(0)
   })
 })

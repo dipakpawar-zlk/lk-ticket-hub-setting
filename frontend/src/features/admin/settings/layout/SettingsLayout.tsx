@@ -1,10 +1,17 @@
 import { useEffect, useState } from 'react'
-import { Outlet, useLocation } from 'react-router'
+import { Navigate, Outlet, useLocation } from 'react-router'
 
 import { ApiError } from '../../../../api/client'
 import { errorMessage, useMe } from '../api'
 import { Button, Callout, cx, ToastProvider } from '../ui'
-import { visibleGroups, SETTINGS_SCREENS, screenForPath, type GroupId } from './navConfig'
+import {
+  visibleGroups,
+  homeFor,
+  settingsBase,
+  SETTINGS_SCREENS,
+  screenForPath,
+  type GroupId,
+} from './navConfig'
 import { PreviewStrip } from './PreviewStrip'
 import theme from './referenceTheme.module.css'
 import { SettingsStateProvider } from './SettingsStateProvider'
@@ -72,6 +79,10 @@ function LayoutBody() {
       </Notice>
     )
   } else if (!permissions.includes(permission)) {
+    // Not this person's page (an old tab, a typed address, or a role that just changed): send them
+    // to their own home, so nothing from the previous role stays on screen.
+    const home = homeFor(me.data)
+    if (home && home !== pathname.replace(/\/$/, '')) return <Navigate to={home} replace />
     content = (
       <Notice title="You don’t have access to this page">
         Your role doesn’t include it. Ask a Main Admin if you need it.
@@ -86,13 +97,14 @@ function LayoutBody() {
       <SideNav
         permissions={permissions}
         profile={profile}
+        base={settingsBase(me.data?.role)}
         activeSub={activeSub}
         openGroup={openGroup}
         onToggleGroup={toggleGroup}
       />
       <main className={styles.main}>
         <div className={styles.wrap}>
-          <PreviewStrip crumb={`Settings › ${label}`} tag={tag} />
+          <PreviewStrip crumb={`${screen === 'agentHome' ? 'Agent' : 'Settings'} › ${label}`} tag={tag} />
           {content}
         </div>
       </main>

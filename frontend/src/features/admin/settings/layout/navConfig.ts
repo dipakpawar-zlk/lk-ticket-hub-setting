@@ -59,6 +59,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Settings',
     icon: '⚙',
     subs: [
+      { id: 'overview', label: 'Overview', permission: 'settings.propose', path: '/admin/settings' },
       { id: 'users', label: 'Users', permission: 'users.manage', path: '/admin/settings/users' },
       {
         id: 'roles',
@@ -110,7 +111,8 @@ export function groupBadge(group: NavGroup): number {
   return group.subs.reduce((total, sub) => total + subBadge(sub.id), 0)
 }
 
-export type SettingsScreen = 'users' | 'roles' | 'types' | 'typeEdit' | 'sla' | 'approvals'
+export type SettingsScreen =
+  'users' | 'roles' | 'types' | 'typeEdit' | 'sla' | 'approvals' | 'overview' | 'agentHome'
 
 /** Each Settings screen: its name and tag in the preview strip, its URL, its link and its permission. */
 export const SETTINGS_SCREENS: Record<
@@ -159,11 +161,47 @@ export const SETTINGS_SCREENS: Record<
     activeSub: 'approvals',
     permission: 'settings.view',
   },
+  // The Team Leader's Settings home: /team_leader/settings. Only for people who may propose changes.
+  overview: {
+    label: 'Overview',
+    tag: 'E5',
+    path: '/admin/settings',
+    activeSub: 'overview',
+    permission: 'settings.propose',
+  },
+  // The Agent's home. It is not a Settings page, so no Settings link is highlighted.
+  agentHome: {
+    label: 'Home',
+    tag: 'Agent',
+    path: '/agent',
+    activeSub: '',
+    permission: 'requests.create',
+  },
+}
+
+/** Settings URLs start with /admin/settings, or /team_leader/settings for a Team Leader. Same pages. */
+export function settingsBase(role: string | null | undefined): string {
+  return role === 'team_lead' ? '/team_leader/settings' : '/admin/settings'
+}
+
+/** Turns a canonical /admin/settings/... path into the one for the current role. */
+export function withBase(path: string, base: string): string {
+  return path.startsWith('/admin/settings') ? base + path.slice('/admin/settings'.length) : path
+}
+
+/** Where each kind of user starts. It is also where someone is sent if a page isn't theirs. */
+export function homeFor(me: { status: string; permissions: string[] } | undefined): string | null {
+  if (!me || me.status !== 'active') return null
+  if (me.permissions.includes('users.manage')) return '/admin/settings/users'
+  if (me.permissions.includes('settings.propose')) return '/team_leader/settings'
+  if (me.permissions.includes('requests.create')) return '/agent'
+  return null
 }
 
 /** Which Settings screen a URL belongs to. The edit page's path is the list's path plus an id. */
 export function screenForPath(pathname: string): SettingsScreen | undefined {
-  const clean = pathname.length > 1 ? pathname.replace(/\/$/, '') : pathname
+  const trimmed = pathname.length > 1 ? pathname.replace(/\/$/, '') : pathname
+  const clean = trimmed.replace(/^\/team_leader\/settings/, '/admin/settings')
   // /admin/settings/request-types/<id> is the edit page of one type.
   if (clean.startsWith(`${SETTINGS_SCREENS.types.path}/`)) return 'typeEdit'
   const found = Object.entries(SETTINGS_SCREENS).find(([, screen]) => screen.path === clean)

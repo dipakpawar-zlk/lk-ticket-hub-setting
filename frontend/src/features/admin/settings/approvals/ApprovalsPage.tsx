@@ -12,6 +12,7 @@ import {
   type ProposalStatus,
 } from '../api'
 import { SETTINGS_SCREENS } from '../layout/navConfig'
+import { useSettingsPath } from '../layout/useSettingsPath'
 import {
   Badge,
   Button,
@@ -177,6 +178,7 @@ function ReviewModal({ id, onClose }: { id: string; onClose: () => void }) {
   const toast = useToast()
   const me = useMe()
   const detail = useProposal(id)
+  const path = useSettingsPath()
   const decide = useDecideProposal()
   const [rejecting, setRejecting] = useState(false)
   const [reason, setReason] = useState('')
@@ -228,7 +230,7 @@ function ReviewModal({ id, onClose }: { id: string; onClose: () => void }) {
             <div className={ui.sub}>
               <Link
                 className={ui.link}
-                to={`${SETTINGS_SCREENS.typeEdit.path}/${detail.data.entity_id}`}
+                to={path(`${SETTINGS_SCREENS.typeEdit.path}/${detail.data.entity_id}`)}
                 onClick={onClose}
               >
                 Open the request type
