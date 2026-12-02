@@ -14,10 +14,13 @@ from app.config import get_settings
 from app.models import Base
 
 config = context.config
-config.set_main_option("sqlalchemy.url", get_settings().database_url)
+# Alembic reads this value through ConfigParser, where "%" starts an interpolation. A "%" in a URL
+# (an encoded password, or an options=... query) must be doubled, or the migration fails to start.
+config.set_main_option("sqlalchemy.url", get_settings().database_url.replace("%", "%%"))
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Keep the app's own loggers working when Alembic runs inside another process (tests).
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 

@@ -1,12 +1,25 @@
+import { useDebouncedValue } from '@mantine/hooks'
 import { useState } from 'react'
 
-import type { Invite, InviteStatus } from '../data/invites'
-import type { User, UserStatus } from '../data/users'
-import { useDemo } from '../layout/useDemo'
-import type { Role } from '../layout/navConfig'
+import {
+  errorMessage,
+  ROLE_LABEL,
+  useCreateInvite,
+  useInvites,
+  useRevokeInvite,
+  useUpdateUser,
+  useUsers,
+  type AdminUser,
+  type Invite,
+  type InviteStatus,
+  type Role,
+  type UserStatus,
+} from '../api'
+import { useSettingsState } from '../layout/useSettingsState'
 import {
   Badge,
   Button,
+  Callout,
   ConfirmModal,
   Field,
   Filters,
@@ -26,184 +39,174 @@ import {
 } from '../ui'
 import styles from './UsersPage.module.css'
 
-const ROLE_LABEL: Record<Role, string> = { agent: 'Agent', admin: 'Admin' }
+const STATUS_LABEL: Record<UserStatus | InviteStatus, string> = {
+  active: 'Active',
+  pending: 'Pending',
+  deactivated: 'Disabled',
+  revoked: 'Revoked',
+  expired: 'Expired',
+  used: 'Used',
+}
 
 const STATUS_TONE: Record<UserStatus | InviteStatus, BadgeTone> = {
   active: 'green',
   pending: 'amber',
-  disabled: 'slate',
+  deactivated: 'slate',
   revoked: 'slate',
   expired: 'slate',
   used: 'blue',
 }
 
-const capitalise = (word: string) => word[0].toUpperCase() + word.slice(1)
+const ROLES: Role[] = ['admin', 'team_lead', 'agent']
 
-/** How many active admins there are. Disabled users and users still waiting for a role do not count. */
-function countActiveAdmins(users: User[]): number {
-  return users.filter((user) => user.role === 'admin' && user.status === 'active').length
+function isRole(value: string): value is Role {
+  return (ROLES as string[]).includes(value)
+}
+
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 }
 
 /** A question waiting for "Change role" or "Disable" to be clicked. */
-type Confirm = { kind: 'role'; email: string; to: Role } | { kind: 'disable'; email: string }
+type Confirm = { kind: 'role'; user: AdminUser; to: Role } | { kind: 'disable'; user: AdminUser }
 
-/** Settings → Users (reference screen W6a): the people who can use the app, and the invites sent to them. */
+function RoleOptions() {
+  return ROLES.map((role) => (
+    <option key={role} value={role}>
+      {ROLE_LABEL[role]}
+    </option>
+  ))
+}
+
+/**
+ * Settings → Users (reference screen W6a): the people who can use the app, and the invites sent to
+ * them. The data and every rule come from the backend. This page only shows it and sends changes.
+ */
 export function UsersPage() {
-  const { users, setUsers, invites, setInvites, usersTab, setUsersTab } = useDemo()
+  const { usersTab, setUsersTab } = useSettingsState()
   const toast = useToast()
   const [filter, setFilter] = useState('')
+  const [debounced] = useDebouncedValue(filter.trim(), 250)
   // The role chosen for each pending user, before Approve is clicked.
   const [picked, setPicked] = useState<Record<string, Role | ''>>({})
   const [confirm, setConfirm] = useState<Confirm | null>(null)
   const [inviteOpen, setInviteOpen] = useState(false)
 
-  const activeAdmins = countActiveAdmins(users)
-  const needle = filter.trim().toLowerCase()
+  const users = useUsers(debounced)
+  const invites = useInvites(debounced)
+  const updateUser = useUpdateUser()
+  const revokeInvite = useRevokeInvite()
 
-  // The reference redraws the whole page after an action, so the filter box and every "Pick role" dropdown start over.
-  function redraw() {
-    setFilter('')
-    setPicked({})
-  }
+  const query = usersTab === 'users' ? users : invites
 
-  function changeUser(email: string, change: Partial<User>) {
-    setUsers((current) => current.map((user) => (user.email === email ? { ...user, ...change } : user)))
-  }
-
-  function pickRole(email: string, value: string) {
-    setPicked((current) => ({ ...current, [email]: value === 'agent' || value === 'admin' ? value : '' }))
-  }
-
-  function approve(user: User) {
-    const role = picked[user.email]
-    if (!role) return
-    changeUser(user.email, { role, status: 'active' })
-    toast(`${user.email} approved as ${ROLE_LABEL[role]}`)
-    redraw()
-  }
-
-  function askToChangeRole(user: User, value: string) {
-    if (value !== 'agent' && value !== 'admin') return
-    if (user.role === 'admin' && value === 'agent' && activeAdmins <= 1) {
-      toast('There must always be at least one admin')
-      redraw()
-      return
+  // mutateAsync, not mutate with callbacks: mutate's own callbacks only fire for the latest call,
+  // so a second quick click would swallow the first change's message.
+  async function change(
+    user: AdminUser,
+    change: { role?: Role; status?: 'active' | 'deactivated' },
+    done: string,
+  ) {
+    try {
+      await updateUser.mutateAsync({ id: user.id, change })
+      toast(done)
+    } catch (error) {
+      toast(errorMessage(error))
     }
-    setConfirm({ kind: 'role', email: user.email, to: value })
+  }
+
+  async function revoke(invite: Invite) {
+    try {
+      await revokeInvite.mutateAsync(invite.id)
+      toast('Invite revoked')
+    } catch (error) {
+      toast(errorMessage(error))
+    }
+  }
+
+  function pickRole(id: string, value: string) {
+    setPicked((current) => ({ ...current, [id]: isRole(value) ? value : '' }))
+  }
+
+  function approve(user: AdminUser) {
+    const role = picked[user.id] || user.suggested_role
+    if (!role) return
+    change(user, { role, status: 'active' }, `${user.email} approved as ${ROLE_LABEL[role]}`)
   }
 
   function runConfirmed() {
     if (!confirm) return
-    if (confirm.kind === 'role') {
-      changeUser(confirm.email, { role: confirm.to })
-      toast('Role changed')
-    } else {
-      changeUser(confirm.email, { status: 'disabled' })
-      toast('User disabled')
-    }
-    setConfirm(null)
-    redraw()
-  }
-
-  // The reference redraws the page when a role change is cancelled (so the filter clears), but not for Disable.
-  function cancelConfirm() {
-    if (confirm?.kind === 'role') redraw()
+    if (confirm.kind === 'role') change(confirm.user, { role: confirm.to }, 'Role changed')
+    else change(confirm.user, { status: 'deactivated' }, 'User disabled')
     setConfirm(null)
   }
 
-  function revoke(email: string) {
-    setInvites((current) =>
-      current.map((invite) =>
-        invite.email === email && invite.status === 'pending'
-          ? { ...invite, status: 'revoked', expires: '—' }
-          : invite,
-      ),
-    )
-    toast('Invite revoked')
-    redraw()
-  }
-
-  function switchTab(tab: 'users' | 'invites') {
-    setUsersTab(tab)
-    redraw()
-  }
-
-  // Pending users go first. The sort keeps everyone else in their original order.
-  const sortedUsers = [...users].sort(
-    (a, b) => Number(b.status === 'pending') - Number(a.status === 'pending'),
-  )
-  const visibleUsers = sortedUsers.filter((user) =>
-    `${user.email} ${user.name} ${user.role} ${user.status}`.toLowerCase().includes(needle),
-  )
-  const visibleInvites = invites.filter((invite) =>
-    `${invite.email} ${invite.role} ${invite.status}`.toLowerCase().includes(needle),
-  )
-
-  function renderUserRow(user: User) {
-    const lastAdmin = user.role === 'admin' && user.status === 'active' && activeAdmins <= 1
+  function renderUserRow(user: AdminUser) {
     let roleCell
     let action
     if (user.status === 'pending') {
+      const chosen = picked[user.id] || user.suggested_role || ''
       roleCell = (
         <Select
           aria-label={`Role for ${user.email}`}
-          value={picked[user.email] ?? ''}
-          onChange={(event) => pickRole(user.email, event.target.value)}
+          value={chosen}
+          onChange={(event) => pickRole(user.id, event.target.value)}
         >
           <option value="">Pick role</option>
-          <option value="agent">Agent</option>
-          <option value="admin">Admin</option>
+          <RoleOptions />
         </Select>
       )
       action = (
-        <Button small variant="primary" disabled={!picked[user.email]} onClick={() => approve(user)}>
+        <Button
+          small
+          variant="primary"
+          disabled={!chosen || updateUser.isPending}
+          onClick={() => approve(user)}
+        >
           Approve
         </Button>
       )
-    } else if (user.status === 'disabled') {
-      roleCell = user.role === 'admin' ? 'Admin' : 'Agent'
+    } else if (user.status === 'deactivated') {
+      roleCell = user.role ? ROLE_LABEL[user.role] : '—'
       action = (
-        <LinkButton
-          onClick={() => {
-            changeUser(user.email, { status: 'active' })
-            toast('User enabled')
-            redraw()
-          }}
-        >
-          Enable
-        </LinkButton>
+        <LinkButton onClick={() => change(user, { status: 'active' }, 'User enabled')}>Enable</LinkButton>
       )
     } else {
       roleCell = (
         <Select
           aria-label={`Role for ${user.email}`}
-          value={user.role}
-          disabled={user.me}
-          title={user.me ? 'You can’t change your own role' : undefined}
-          onChange={(event) => askToChangeRole(user, event.target.value)}
+          value={user.role ?? ''}
+          disabled={user.is_me}
+          title={user.is_me ? 'You can’t change your own role' : undefined}
+          onChange={(event) => {
+            if (isRole(event.target.value)) setConfirm({ kind: 'role', user, to: event.target.value })
+          }}
         >
-          <option value="agent">Agent</option>
-          <option value="admin">Admin</option>
+          <RoleOptions />
         </Select>
       )
-      action =
-        user.me || lastAdmin ? (
-          <span className={ui.muted} title="You can’t disable yourself or the last admin">
-            —
-          </span>
-        ) : (
-          <LinkButton danger onClick={() => setConfirm({ kind: 'disable', email: user.email })}>
-            Disable
-          </LinkButton>
-        )
+      action = user.is_me ? (
+        <span className={ui.muted} title="You can’t disable yourself">
+          —
+        </span>
+      ) : (
+        <LinkButton danger onClick={() => setConfirm({ kind: 'disable', user })}>
+          Disable
+        </LinkButton>
+      )
     }
     return (
-      <tr key={user.email}>
+      <tr key={user.id}>
         <td>{user.email}</td>
-        <td>{user.name}</td>
+        <td>{user.is_me ? `${user.name} (you)` : user.name}</td>
         <td>{roleCell}</td>
         <td>
-          <Badge tone={STATUS_TONE[user.status]}>{capitalise(user.status)}</Badge>
+          <Badge tone={STATUS_TONE[user.status]}>{STATUS_LABEL[user.status]}</Badge>
         </td>
         <td>{action}</td>
       </tr>
@@ -212,16 +215,18 @@ export function UsersPage() {
 
   function renderInviteRow(invite: Invite) {
     return (
-      <tr key={invite.email}>
+      <tr key={invite.id}>
         <td>{invite.email}</td>
         <td>{ROLE_LABEL[invite.role]}</td>
         <td>
-          <Badge tone={STATUS_TONE[invite.status]}>{capitalise(invite.status)}</Badge>
+          <Badge tone={STATUS_TONE[invite.status]}>{STATUS_LABEL[invite.status]}</Badge>
         </td>
-        <td className={`${ui.nowrap} ${ui.muted}`}>{invite.expires}</td>
+        <td className={`${ui.nowrap} ${ui.muted}`}>
+          {invite.status === 'pending' ? formatDate(invite.expires_at) : '—'}
+        </td>
         <td>
           {invite.status === 'pending' ? (
-            <LinkButton danger onClick={() => revoke(invite.email)}>
+            <LinkButton danger disabled={revokeInvite.isPending} onClick={() => void revoke(invite)}>
               Revoke
             </LinkButton>
           ) : (
@@ -232,17 +237,87 @@ export function UsersPage() {
     )
   }
 
+  const usersList = users.data?.items ?? []
+  const invitesList = invites.data?.items ?? []
+  const rows = usersTab === 'users' ? usersList : invitesList
+
+  let body
+  if (query.isPending) {
+    body = <p role="status">Loading…</p>
+  } else if (query.isError) {
+    body = (
+      <>
+        <Callout tone="warn" icon="!" title="Can’t load this list">
+          <div>{errorMessage(query.error)}</div>
+        </Callout>
+        <div>
+          <Button onClick={() => void query.refetch()}>Try again</Button>
+        </div>
+      </>
+    )
+  } else {
+    body = (
+      <TableCard>
+        {usersTab === 'users' ? (
+          <>
+            <thead>
+              <tr>
+                <th>Email</th>
+                <th>Name</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {usersList.map(renderUserRow)}
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={5} className={ui.muted}>
+                    {debounced ? 'No users match this filter.' : 'There are no users yet.'}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </>
+        ) : (
+          <>
+            <thead>
+              <tr>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th>Expires</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {invitesList.map(renderInviteRow)}
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={5} className={ui.muted}>
+                    {debounced ? 'No invites match this filter.' : 'No invites have been sent.'}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </>
+        )}
+      </TableCard>
+    )
+  }
+
   return (
     <>
       <PageHead crumb="Settings" title="Users" description="Who can use the app, and their role." />
       <Filters style={{ justifyContent: 'space-between' }}>
         <Tabs
           items={[
-            { id: 'users', label: `Users (${users.length})` },
-            { id: 'invites', label: `Invites (${invites.length})` },
+            { id: 'users', label: `Users (${users.data?.total ?? '…'})` },
+            { id: 'invites', label: `Invites (${invites.data?.total ?? '…'})` },
           ]}
           value={usersTab}
-          onChange={switchTab}
+          onChange={setUsersTab}
         />
         <Filters>
           {usersTab === 'invites' && (
@@ -259,83 +334,38 @@ export function UsersPage() {
           />
         </Filters>
       </Filters>
-      <TableCard>
-        {usersTab === 'users' ? (
-          <>
-            <thead>
-              <tr>
-                <th>Email</th>
-                <th>Name</th>
-                <th>Role</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>{visibleUsers.map(renderUserRow)}</tbody>
-          </>
-        ) : (
-          <>
-            <thead>
-              <tr>
-                <th>Email</th>
-                <th>Role</th>
-                <th>Status</th>
-                <th>Expires</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>{visibleInvites.map(renderInviteRow)}</tbody>
-          </>
-        )}
-      </TableCard>
+      {body}
       <PanelCaption>
         {usersTab === 'users'
-          ? "New sign-ins without an invite wait here as Pending. Approve stays off until you pick a role. You can't disable yourself or the last admin."
-          : "Invites last 7 days [A]. The app doesn't email them yet: tell the person to sign in with Zoho using this email."}
+          ? 'New sign-ins without an invite wait here as Pending. Pick a role, then approve. You can’t disable yourself or the last active admin.'
+          : 'Invites last 7 days [A]. The app doesn’t email them yet: tell the person to sign in with Zoho using this email.'}
       </PanelCaption>
 
       <ConfirmModal
         open={confirm !== null}
         title={
           confirm?.kind === 'role'
-            ? `Change ${confirm.email} to ${ROLE_LABEL[confirm.to]}?`
-            : `Disable ${confirm?.email ?? ''}?`
+            ? `Change ${confirm.user.email} to ${ROLE_LABEL[confirm.to]}?`
+            : `Disable ${confirm?.user.email ?? ''}?`
         }
         text={
           confirm?.kind === 'role'
-            ? 'They get the new permissions the next time a page loads.'
-            : "They're signed out and can't use the app until an admin enables them again."
+            ? 'They get the new permissions on their next request.'
+            : 'They can’t use the app until an admin enables them again.'
         }
         actionLabel={confirm?.kind === 'role' ? 'Change role' : 'Disable'}
         onConfirm={runConfirmed}
-        onCancel={cancelConfirm}
+        onCancel={() => setConfirm(null)}
       />
-      {inviteOpen && (
-        <InviteModal
-          users={users}
-          invites={invites}
-          onClose={() => setInviteOpen(false)}
-          onCreate={(invite) => {
-            setInvites((current) => [invite, ...current])
-            setInviteOpen(false)
-            toast(`Invite created for ${invite.email}`)
-            redraw()
-          }}
-        />
-      )}
+      {inviteOpen && <InviteModal onClose={() => setInviteOpen(false)} />}
     </>
   )
 }
 
-type InviteModalProps = {
-  users: User[]
-  invites: Invite[]
-  onClose: () => void
-  onCreate: (invite: Invite) => void
-}
-
 /** The "Invite user" box. It is only mounted while open, so its fields start empty every time. */
-function InviteModal({ users, invites, onClose, onCreate }: InviteModalProps) {
+function InviteModal({ onClose }: { onClose: () => void }) {
+  const toast = useToast()
+  const createInvite = useCreateInvite()
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<Role>('agent')
   const [error, setError] = useState('')
@@ -346,15 +376,18 @@ function InviteModal({ users, invites, onClose, onCreate }: InviteModalProps) {
       setError('Enter a valid email.')
       return
     }
-    if (
-      users.some((user) => user.email === address) ||
-      invites.some((invite) => invite.email === address && invite.status === 'pending')
-    ) {
-      setError('This email already has a user or a pending invite.')
-      return
-    }
-    // TODO(backend): POST /api/v1/admin/invites. The server sets the real expiry date.
-    onCreate({ email: address, role, status: 'pending', expires: '03 Dec 2026' })
+    setError('')
+    // The server checks again (format, duplicates, who may invite) and sets the real expiry date.
+    createInvite.mutate(
+      { email: address, role },
+      {
+        onSuccess: () => {
+          toast(`Invite created for ${address}`)
+          onClose()
+        },
+        onError: (apiError) => setError(errorMessage(apiError)),
+      },
+    )
   }
 
   return (
@@ -369,21 +402,21 @@ function InviteModal({ users, invites, onClose, onCreate }: InviteModalProps) {
         />
       </Field>
       <Field label="Role">
-        <Select
-          value={role}
-          onChange={(event) => setRole(event.target.value === 'admin' ? 'admin' : 'agent')}
-        >
+        <Select value={role} onChange={(event) => isRole(event.target.value) && setRole(event.target.value)}>
           <option value="agent">Agent (team member)</option>
-          <option value="admin">Admin (team lead)</option>
+          <option value="team_lead">Team Leader</option>
+          <option value="admin">Main Admin</option>
         </Select>
       </Field>
       <PanelCaption style={{ margin: 0 }}>
         They get this role the first time they sign in with Zoho using this email. The invite lasts 7 days.
       </PanelCaption>
-      <div className={styles.error}>{error}</div>
+      <div className={styles.error} role="alert">
+        {error}
+      </div>
       <ModalActions>
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="primary" onClick={send}>
+        <Button variant="primary" disabled={createInvite.isPending} onClick={send}>
           Send invite
         </Button>
       </ModalActions>

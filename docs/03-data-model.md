@@ -42,6 +42,10 @@ erDiagram
 | approved_by, approved_at | uuid, timestamptz | |
 | created_at, last_login_at | timestamptz | |
 
+**`invites`** (ADR-0006): id uuid PK, email (lower-case), role enum(agent, team_lead, admin), status enum(pending, used, expired, revoked), invited_by, created_at, expires_at (created + 7 days [A]), used_at null. At most one `pending` invite per email.
+
+**`change_proposals`** (ADR-0006): id uuid PK, entity_type enum(settings, request_type), entity_id uuid null (the request type; null for settings and for "create"), action text (`update`, `create`, `save_draft`, `publish`, `activate`, `deactivate`), payload jsonb (the proposed values, in the same shape as the matching save), base_version text null (a fingerprint of what was changing when proposed; approving is refused if it no longer matches), summary text, status enum(pending, approved, rejected, withdrawn), proposed_by, proposed_at, reviewed_by null, reviewed_at null, review_note text null (the reason, required on rejection).
+
 **`profile_role_map`**: zoho_profile_name (PK) → suggested_role. Maintained by the admin (E1).
 
 **`sessions`**: id_hash (PK), user_id, created_at, last_seen_at, expires_at. ([ADR-0002](adr/0002-auth-zoho-oauth.md))
@@ -59,7 +63,7 @@ erDiagram
 | name, description | text | |
 | is_builtin | bool | built-ins can't be deleted |
 | is_active | bool | E3: deactivated types are hidden for new requests |
-| current_version_id | uuid null → request_type_versions | the published version agents use |
+| current_version_id | uuid null | the published version agents use. It has no database foreign key (the two tables would point at each other). The service only sets it to a version of the same type |
 | draft_definition | jsonb null | work in progress in the admin builder |
 
 **`request_type_versions`**: id, request_type_id, version (int), definition (jsonb, **immutable**), published_by, published_at. Unique on (request_type_id, version).
@@ -126,14 +130,16 @@ Indexes: (status, priority, created_at) for the queue; (lead_zoho_id, request_ty
 | entity_type, entity_id | text | e.g. `request`, `request_type`, `user`, `settings` |
 | action | text | e.g. `request.created`, `status.changed`, `zoho.lead_updated`, `type.published`, `user.role_set` |
 | before, after | jsonb null | changed values |
+| correlation_id | text null | the HTTP request ID, to tie related rows together (ADR-0006) |
 
 ### Settings and caches
 
-**`settings`**: key (PK), value jsonb, updated_by, updated_at. Keys:
-- `sla` (hours, defaults to 1 business day)
-- `business_hours` (days, start and end time)
-- `timezone`
-- `holidays` (list of dates)
+**`settings`**: key (PK), value jsonb, updated_by, updated_at. One row per key (the Settings slice 3 shapes, validated in `app/schemas/sla.py`):
+- `sla`: `{ "value": 1, "unit": "business_days" | "business_hours" }`. Defaults to 1 business day. Limits: 1 to 60 business days, or 1 to 720 business hours.
+- `business_hours`: `{ "days": ["mon", ...], "start": "09:00", "end": "18:00" }`. At least one day, and start before end.
+- `timezone`: an IANA name such as `America/New_York` [A].
+- `holidays`: a list of ISO dates, at most 100, no duplicates.
+Until an admin saves, the defaults in `app/services/sla_settings.py` are used.
 
 **`zoho_field_cache`**: module (PK), payload jsonb, fetched_at. Cached Lead field metadata for the admin builder.
 

@@ -27,7 +27,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={show}>
       {children}
-      <div className={cx(ui.toast, visible && ui.show)} role="status" data-visible={visible}>
+      <div
+        className={cx(ui.toast, visible && ui.show)}
+        role="status"
+        data-testid="toast"
+        data-visible={visible}
+      >
         {message}
       </div>
     </ToastContext.Provider>

@@ -3,8 +3,8 @@
 Project rules for Claude Code. Read `README.md` for the stage roadmap and `docs/` for requirements.
 
 ## Where we are
-- Current stage: **Stage 3: Project setup** (PRD v2 and the design were approved on 2026-11-19; the ADRs are accepted). Branch `stage-3/setup`.
-- Stage 3 builds only the skeleton, tooling, fake Zoho and CI. Product features start in Stage 4, one slice at a time.
+- Current stage: **Stage 4: Settings** (owner approved the move on 2026-12-01; ADR-0006 accepted). Work happens on `slice/settings-N-…` branches: 1 foundation, 2 users and roles, 3 SLA, 4 request types, 5 approvals (all built; see the PR for status).
+- Scope is the Settings area only. Sign-in is built last: `get_current_user_id` (app/security/current_user.py) is the seam and fails closed until then. No fake login.
 - Follow the accepted ADRs in `docs/adr/`. Changing one means writing a new ADR, never silently diverging.
 - Move to the next stage only after the user explicitly approves the current gate.
 
@@ -42,7 +42,7 @@ Project rules for Claude Code. Read `README.md` for the stage roadmap and `docs/
 
 ## Zoho CRM rules (non-negotiable)
 - Development and testing use a **Zoho sandbox org only**. Never call production Zoho from a dev or test run.
-- Zoho writes run with the **signed-in user's own OAuth token**. Don't add a shared or service token without an ADR.
+- Zoho writes run with the **signed-in user's own OAuth token**. Don't add a shared or service token without an ADR. The one exception is ADR-0007: a configured connection for read-only Lead field metadata, loaded from the private secrets file outside the repo. Never open, print or copy that file.
 - Every Zoho write (Task create/update, Lead update, attachment upload) is recorded in our audit log with the user, the request ID and the before/after values.
 - Zoho field API names live in configuration, not hard-coded in business logic.
 

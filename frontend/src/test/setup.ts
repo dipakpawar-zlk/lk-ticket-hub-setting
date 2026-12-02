@@ -6,6 +6,7 @@ import { afterEach, vi } from 'vitest'
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 // jsdom doesn't implement these browser APIs; Mantine needs them.

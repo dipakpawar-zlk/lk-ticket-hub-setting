@@ -1,7 +1,11 @@
 import { AppShell, Group, NavLink, Text, Title } from '@mantine/core'
+import { Fragment } from 'react'
 import { Navigate, NavLink as RouterNavLink, Route, Routes } from 'react-router'
 
 import { SettingsLayout } from './features/admin/settings/layout/SettingsLayout'
+import { AgentHomePage } from './features/agent/AgentHomePage'
+import { ApprovalsPage } from './features/admin/settings/approvals/ApprovalsPage'
+import { SettingsHomePage } from './features/admin/settings/home/SettingsHomePage'
 import { RequestTypeEditPage } from './features/admin/settings/requestTypes/RequestTypeEditPage'
 import { RequestTypesPage } from './features/admin/settings/requestTypes/RequestTypesPage'
 import { RolesPage } from './features/admin/settings/roles/RolesPage'
@@ -50,25 +54,40 @@ function LegacyLayout() {
   )
 }
 
+/** Settings has the same pages under two starts: Main Admins use /admin/settings, Team Leaders /team_leader/settings. */
+const SETTINGS_BASES = ['/admin/settings', '/team_leader/settings']
+
 /**
  * Two layouts share the address bar:
- * - /admin/settings/<page> uses the Settings layout (the senior's reference design).
- * - / and /admin/settings on their own (with or without a closing slash) go to /admin/settings/users.
+ * - Settings, the Agent home and "/" use the Settings layout (the senior's reference design).
+ *   Each person only sees the pages their permissions allow (the server checks every call too). A page
+ *   that is not theirs sends them to their own home: Main Admin -> /admin/settings/users,
+ *   Team Leader -> /team_leader/settings, Agent -> /agent.
  * - /system-status and every other address use the current layout (System status, "Page not found").
  */
 export function App() {
   return (
     <Routes>
       <Route element={<SettingsLayout />}>
-        <Route path="/admin/settings/users" element={<UsersPage />} />
-        <Route path="/admin/settings/roles" element={<RolesPage />} />
-        <Route path="/admin/settings/request-types" element={<RequestTypesPage />} />
-        <Route path="/admin/settings/request-types/edit" element={<RequestTypeEditPage />} />
-        <Route path="/admin/settings/sla-hours" element={<SlaHoursPage />} />
-        <Route path="/admin/settings/:section/*" element={<Navigate to="/admin/settings/users" replace />} />
+        {SETTINGS_BASES.map((base) => (
+          <Fragment key={base}>
+            <Route path={`${base}/users`} element={<UsersPage />} />
+            <Route path={`${base}/roles`} element={<RolesPage />} />
+            <Route path={`${base}/request-types`} element={<RequestTypesPage />} />
+            <Route path={`${base}/request-types/:typeId`} element={<RequestTypeEditPage />} />
+            <Route path={`${base}/sla-hours`} element={<SlaHoursPage />} />
+            <Route path={`${base}/approvals`} element={<ApprovalsPage />} />
+          </Fragment>
+        ))}
+        <Route path="/team_leader/settings" element={<SettingsHomePage />} />
+        <Route path="/agent" element={<AgentHomePage />} />
+        {/* Only a Main Admin gets here: everyone else is sent to their own home by the layout. */}
+        <Route path="/" element={<Navigate to="/admin/settings/users" replace />} />
+        <Route path="/admin/settings" element={<Navigate to="/admin/settings/users" replace />} />
+        {SETTINGS_BASES.map((base) => (
+          <Route key={base} path={`${base}/:section/*`} element={<Navigate to="/" replace />} />
+        ))}
       </Route>
-      <Route path="/" element={<Navigate to="/admin/settings/users" replace />} />
-      <Route path="/admin/settings" element={<Navigate to="/admin/settings/users" replace />} />
       <Route path="*" element={<LegacyLayout />} />
     </Routes>
   )

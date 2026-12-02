@@ -3,11 +3,27 @@
 Every model inherits from `Base`, so Alembic can discover all tables for migrations.
 """
 
-from sqlalchemy.orm import DeclarativeBase
+from app.models.app_setting import AppSetting
+from app.models.audit_log import AuditLog
+from app.models.base import Base
+from app.models.change_proposal import ChangeProposal, ProposalEntity, ProposalStatus
+from app.models.invite import Invite, InviteStatus
+from app.models.request_type import RequestType, RequestTypeVersion, ZohoFieldCache
+from app.models.user import Role, User, UserStatus
 
-
-class Base(DeclarativeBase):
-    pass
-
-
-__all__ = ["Base"]
+__all__ = [
+    "AppSetting",
+    "AuditLog",
+    "Base",
+    "ChangeProposal",
+    "Invite",
+    "InviteStatus",
+    "ProposalEntity",
+    "ProposalStatus",
+    "RequestType",
+    "RequestTypeVersion",
+    "Role",
+    "User",
+    "UserStatus",
+    "ZohoFieldCache",
+]

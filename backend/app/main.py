@@ -10,6 +10,8 @@ from fastapi import FastAPI
 
 from app.api.v1 import router as api_v1_router
 from app.config import get_settings
+from app.errors import register_error_handlers
+from app.request_context import correlation_id_middleware
 
 
 def create_app() -> FastAPI:
@@ -21,6 +23,15 @@ def create_app() -> FastAPI:
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
 
+    # httpx logs every request URL at INFO. Keep it to warnings, so Zoho calls aren't logged.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    if settings.zoho_mode.value != "fake" and (missing := settings.zoho_missing_for_refresh()):
+        # Names only, never values.
+        logging.getLogger(__name__).warning(
+            "Zoho is not fully configured. Missing: %s. Zoho checks will answer 503.",
+            ", ".join(missing),
+        )
+
     app = FastAPI(
         title="LK Ticket Hub API",
         version="0.1.0",
@@ -28,6 +39,8 @@ def create_app() -> FastAPI:
         redoc_url=None,
         openapi_url="/api/openapi.json",
     )
+    register_error_handlers(app)
+    app.middleware("http")(correlation_id_middleware)
     app.include_router(api_v1_router, prefix="/api/v1")
     return app
 
