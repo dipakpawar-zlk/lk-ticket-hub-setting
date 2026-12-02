@@ -123,3 +123,19 @@ def test_migrations_and_seeds_work_on_postgresql(monkeypatch: pytest.MonkeyPatch
         with admin.begin() as conn:
             conn.execute(text(f"DROP SCHEMA {schema} CASCADE"))
         admin.dispose()
+
+
+def test_a_database_url_containing_a_percent_sign_still_migrates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: a % in the URL (an encoded password, or PostgreSQL options) crashed alembic."""
+    folder = tmp_path / "with%percent"
+    folder.mkdir()
+    url = f"sqlite:///{(folder / 'm.db').as_posix()}"
+    config = _config(url, monkeypatch)
+
+    command.upgrade(config, "head")
+
+    engine = create_engine(url)
+    assert "users" in set(inspect(engine).get_table_names())
+    engine.dispose()
